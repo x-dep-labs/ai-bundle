@@ -99,7 +99,7 @@
 
 1. **Гейты.** `make release-check`: стиль, PHPStan, зависимости, тесты, состав архива, `composer audit`, публичная проверка, словарь, gitleaks, установка в чистый проект на Symfony 7.4 и 8.1. Перед minor- и major-версией и при изменении текстов для модели — прогон `xdep:ai:eval` с потолком расходов, результат идёт в CHANGELOG.
 2. **Записи.** В CHANGELOG.md раздел версии с датой. Изменился снимок контракта — запись в UPGRADE.md.
-3. **Тег.** Подписанный аннотированный тег `vX.Y.Z` на `main`: `git tag -s vX.Y.Z -m "vX.Y.Z"`, затем `git push origin vX.Y.Z`. Теги не перевыпускаются.
+3. **Тег.** Аннотированный тег `vX.Y.Z` на `main`: `git tag -a vX.Y.Z -m "x-dep/ai-bundle X.Y.Z"`, затем `git push origin vX.Y.Z`. Теги не перевыпускаются и не удаляются: это запрещают правила репозитория. Перед стабильной версией с новыми возможностями выпускается `vX.Y.Z-RC1`, и `XDEP_FROM=packagist XDEP_VERSION=X.Y.Z-RC1 make smoke` проверяет установку с Packagist.
 4. **Packagist** обновляется вебхуком GitHub. Если обновление не пришло за несколько минут — запрос к API обновления пакета Packagist.
 5. **Проверка выпуска.** Метаданные `https://repo.packagist.org/p2/x-dep/<пакет>.json` содержат новую версию, а `XDEP_FROM=packagist XDEP_VERSION=X.Y.Z make smoke` ставит её в чистый проект только с Packagist.
 
