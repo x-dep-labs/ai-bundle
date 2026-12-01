@@ -1,0 +1,87 @@
+data: {"id":"chat-test-0001","object":"chat.completion.chunk","created":1700000000,"model":"deepseek-v4.1-flash","choices":[{"index":0,"delta":{"content":"Гарантий","role":"assistant"},"finish_reason":null,"native_finish_reason":null}]}
+
+data: {"id":"chat-test-0001","object":"chat.completion.chunk","created":1700000000,"model":"deepseek-v4.1-flash","choices":[{"index":0,"delta":{"content":"ный тало","role":"assistant"},"finish_reason":null,"native_finish_reason":null}]}
+
+data: {"id":"chat-test-0001","object":"chat.completion.chunk","created":1700000000,"model":"deepseek-v4.1-flash","choices":[{"index":0,"delta":{"content":"н — это ","role":"assistant"},"finish_reason":null,"native_finish_reason":null}]}
+
+data: {"id":"chat-test-0001","object":"chat.completion.chunk","created":1700000000,"model":"deepseek-v4.1-flash","choices":[{"index":0,"delta":{"content":"документ","role":"assistant"},"finish_reason":null,"native_finish_reason":null}]}
+
+data: {"id":"chat-test-0001","object":"chat.completion.chunk","created":1700000000,"model":"deepseek-v4.1-flash","choices":[{"index":0,"delta":{"content":", которы","role":"assistant"},"finish_reason":null,"native_finish_reason":null}]}
+
+data: {"id":"chat-test-0001","object":"chat.completion.chunk","created":1700000000,"model":"deepseek-v4.1-flash","choices":[{"index":0,"delta":{"content":"й магази","role":"assistant"},"finish_reason":null,"native_finish_reason":null}]}
+
+data: {"id":"chat-test-0001","object":"chat.completion.chunk","created":1700000000,"model":"deepseek-v4.1-flash","choices":[{"index":0,"delta":{"content":"н выдаёт","role":"assistant"},"finish_reason":null,"native_finish_reason":null}]}
+
+data: {"id":"chat-test-0001","object":"chat.completion.chunk","created":1700000000,"model":"deepseek-v4.1-flash","choices":[{"index":0,"delta":{"content":" вместе ","role":"assistant"},"finish_reason":null,"native_finish_reason":null}]}
+
+data: {"id":"chat-test-0001","object":"chat.completion.chunk","created":1700000000,"model":"deepseek-v4.1-flash","choices":[{"index":0,"delta":{"content":"с товаро","role":"assistant"},"finish_reason":null,"native_finish_reason":null}]}
+
+data: {"id":"chat-test-0001","object":"chat.completion.chunk","created":1700000000,"model":"deepseek-v4.1-flash","choices":[{"index":0,"delta":{"content":"м. В нём","role":"assistant"},"finish_reason":null,"native_finish_reason":null}]}
+
+data: {"id":"chat-test-0001","object":"chat.completion.chunk","created":1700000000,"model":"deepseek-v4.1-flash","choices":[{"index":0,"delta":{"content":" указаны","role":"assistant"},"finish_reason":null,"native_finish_reason":null}]}
+
+data: {"id":"chat-test-0001","object":"chat.completion.chunk","created":1700000000,"model":"deepseek-v4.1-flash","choices":[{"index":0,"delta":{"content":" модель,","role":"assistant"},"finish_reason":null,"native_finish_reason":null}]}
+
+data: {"id":"chat-test-0001","object":"chat.completion.chunk","created":1700000000,"model":"deepseek-v4.1-flash","choices":[{"index":0,"delta":{"content":" серийны","role":"assistant"},"finish_reason":null,"native_finish_reason":null}]}
+
+data: {"id":"chat-test-0001","object":"chat.completion.chunk","created":1700000000,"model":"deepseek-v4.1-flash","choices":[{"index":0,"delta":{"content":"й номер,","role":"assistant"},"finish_reason":null,"native_finish_reason":null}]}
+
+data: {"id":"chat-test-0001","object":"chat.completion.chunk","created":1700000000,"model":"deepseek-v4.1-flash","choices":[{"index":0,"delta":{"content":" дата по","role":"assistant"},"finish_reason":null,"native_finish_reason":null}]}
+
+data: {"id":"chat-test-0001","object":"chat.completion.chunk","created":1700000000,"model":"deepseek-v4.1-flash","choices":[{"index":0,"delta":{"content":"купки и ","role":"assistant"},"finish_reason":null,"native_finish_reason":null}]}
+
+data: {"id":"chat-test-0001","object":"chat.completion.chunk","created":1700000000,"model":"deepseek-v4.1-flash","choices":[{"index":0,"delta":{"content":"срок гар","role":"assistant"},"finish_reason":null,"native_finish_reason":null}]}
+
+data: {"id":"chat-test-0001","object":"chat.completion.chunk","created":1700000000,"model":"deepseek-v4.1-flash","choices":[{"index":0,"delta":{"content":"антии. Е","role":"assistant"},"finish_reason":null,"native_finish_reason":null}]}
+
+data: {"id":"chat-test-0001","object":"chat.completion.chunk","created":1700000000,"model":"deepseek-v4.1-flash","choices":[{"index":0,"delta":{"content":"сли за э","role":"assistant"},"finish_reason":null,"native_finish_reason":null}]}
+
+data: {"id":"chat-test-0001","object":"chat.completion.chunk","created":1700000000,"model":"deepseek-v4.1-flash","choices":[{"index":0,"delta":{"content":"то время","role":"assistant"},"finish_reason":null,"native_finish_reason":null}]}
+
+data: {"id":"chat-test-0001","object":"chat.completion.chunk","created":1700000000,"model":"deepseek-v4.1-flash","choices":[{"index":0,"delta":{"content":" товар с","role":"assistant"},"finish_reason":null,"native_finish_reason":null}]}
+
+data: {"id":"chat-test-0001","object":"chat.completion.chunk","created":1700000000,"model":"deepseek-v4.1-flash","choices":[{"index":0,"delta":{"content":"ломается","role":"assistant"},"finish_reason":null,"native_finish_reason":null}]}
+
+data: {"id":"chat-test-0001","object":"chat.completion.chunk","created":1700000000,"model":"deepseek-v4.1-flash","choices":[{"index":0,"delta":{"content":" не по в","role":"assistant"},"finish_reason":null,"native_finish_reason":null}]}
+
+data: {"id":"chat-test-0001","object":"chat.completion.chunk","created":1700000000,"model":"deepseek-v4.1-flash","choices":[{"index":0,"delta":{"content":"ине поку","role":"assistant"},"finish_reason":null,"native_finish_reason":null}]}
+
+data: {"id":"chat-test-0001","object":"chat.completion.chunk","created":1700000000,"model":"deepseek-v4.1-flash","choices":[{"index":0,"delta":{"content":"пателя, ","role":"assistant"},"finish_reason":null,"native_finish_reason":null}]}
+
+data: {"id":"chat-test-0001","object":"chat.completion.chunk","created":1700000000,"model":"deepseek-v4.1-flash","choices":[{"index":0,"delta":{"content":"его бесп","role":"assistant"},"finish_reason":null,"native_finish_reason":null}]}
+
+data: {"id":"chat-test-0001","object":"chat.completion.chunk","created":1700000000,"model":"deepseek-v4.1-flash","choices":[{"index":0,"delta":{"content":"латно от","role":"assistant"},"finish_reason":null,"native_finish_reason":null}]}
+
+data: {"id":"chat-test-0001","object":"chat.completion.chunk","created":1700000000,"model":"deepseek-v4.1-flash","choices":[{"index":0,"delta":{"content":"ремонтир","role":"assistant"},"finish_reason":null,"native_finish_reason":null}]}
+
+data: {"id":"chat-test-0001","object":"chat.completion.chunk","created":1700000000,"model":"deepseek-v4.1-flash","choices":[{"index":0,"delta":{"content":"уют в се","role":"assistant"},"finish_reason":null,"native_finish_reason":null}]}
+
+data: {"id":"chat-test-0001","object":"chat.completion.chunk","created":1700000000,"model":"deepseek-v4.1-flash","choices":[{"index":0,"delta":{"content":"рвисном ","role":"assistant"},"finish_reason":null,"native_finish_reason":null}]}
+
+data: {"id":"chat-test-0001","object":"chat.completion.chunk","created":1700000000,"model":"deepseek-v4.1-flash","choices":[{"index":0,"delta":{"content":"центре. ","role":"assistant"},"finish_reason":null,"native_finish_reason":null}]}
+
+data: {"id":"chat-test-0001","object":"chat.completion.chunk","created":1700000000,"model":"deepseek-v4.1-flash","choices":[{"index":0,"delta":{"content":"Сохранит","role":"assistant"},"finish_reason":null,"native_finish_reason":null}]}
+
+data: {"id":"chat-test-0001","object":"chat.completion.chunk","created":1700000000,"model":"deepseek-v4.1-flash","choices":[{"index":0,"delta":{"content":"е талон ","role":"assistant"},"finish_reason":null,"native_finish_reason":null}]}
+
+data: {"id":"chat-test-0001","object":"chat.completion.chunk","created":1700000000,"model":"deepseek-v4.1-flash","choices":[{"index":0,"delta":{"content":"вместе с","role":"assistant"},"finish_reason":null,"native_finish_reason":null}]}
+
+data: {"id":"chat-test-0001","object":"chat.completion.chunk","created":1700000000,"model":"deepseek-v4.1-flash","choices":[{"index":0,"delta":{"content":" чеком: ","role":"assistant"},"finish_reason":null,"native_finish_reason":null}]}
+
+data: {"id":"chat-test-0001","object":"chat.completion.chunk","created":1700000000,"model":"deepseek-v4.1-flash","choices":[{"index":0,"delta":{"content":"с ними ","role":"assistant"},"finish_reason":null,"native_finish_reason":null}]}
+
+data: {"id":"chat-test-0001","object":"chat.completion.chunk","created":1700000000,"model":"deepseek-v4.1-flash","choices":[{"index":0,"delta":{"content":"гаранти","role":"assistant"},"finish_reason":null,"native_finish_reason":null}]}
+
+data: {"id":"chat-test-0001","object":"chat.completion.chunk","created":1700000000,"model":"deepseek-v4.1-flash","choices":[{"index":0,"delta":{"content":"йный ре","role":"assistant"},"finish_reason":null,"native_finish_reason":null}]}
+
+data: {"id":"chat-test-0001","object":"chat.completion.chunk","created":1700000000,"model":"deepseek-v4.1-flash","choices":[{"index":0,"delta":{"content":"монт оф","role":"assistant"},"finish_reason":null,"native_finish_reason":null}]}
+
+data: {"id":"chat-test-0001","object":"chat.completion.chunk","created":1700000000,"model":"deepseek-v4.1-flash","choices":[{"index":0,"delta":{"content":"ормят б","role":"assistant"},"finish_reason":null,"native_finish_reason":null}]}
+
+data: {"id":"chat-test-0001","object":"chat.completion.chunk","created":1700000000,"model":"deepseek-v4.1-flash","choices":[{"index":0,"delta":{"content":"ыстрее.","role":"assistant"},"finish_reason":null,"native_finish_reason":null}]}
+
+data: {"id":"chat-test-0001","object":"chat.completion.chunk","created":1700000000,"model":"deepseek-v4.1-flash","choices":[{"index":0,"delta":{"content":"","role":"assistant"},"finish_reason":"stop","native_finish_reason":"stop"}]}
+
+data: {"id":"chat-test-0001","object":"chat.completion.chunk","created":1700000000,"model":"deepseek-v4.1-flash","service_tier":null,"choices":[{"index":0,"delta":{"content":"","role":"assistant"},"finish_reason":"stop","native_finish_reason":"stop"}],"usage":{"prompt_tokens":45,"completion_tokens":110,"total_tokens":155,"prompt_tokens_details":{"cached_tokens":0,"cache_write_tokens":0,"audio_tokens":0,"video_tokens":0},"completion_tokens_details":{"reasoning_tokens":0,"image_tokens":0,"audio_tokens":0},"cost":0.02,"cost_rub":0.02,"balance":100}}
+
+data: [DONE]

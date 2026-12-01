@@ -1,0 +1,17 @@
+#!/bin/sh
+# Проверяет отслеживаемые файлы по приватному словарю: регулярки ERE без учёта регистра, по одной в строке,
+# строки с # — комментарии. Путь к словарю — в DENYLIST_FILE (в CI — секрет). Печатает только «файл:строка»,
+# само совпавшее слово не выводится: словарь не должен утечь в лог.
+set -eu
+: "${DENYLIST_FILE:?DENYLIST_FILE не задан}"
+patterns=$(mktemp)
+trap 'rm -f "$patterns"' EXIT
+grep -v -e '^#' -e '^[[:space:]]*$' "$DENYLIST_FILE" > "$patterns" || true
+[ -s "$patterns" ] || { echo "Словарь пуст: $DENYLIST_FILE" >&2; exit 2; }
+hits=$(git ls-files -z | xargs -0 grep -n -i -E -I -f "$patterns" -- 2>/dev/null | cut -d: -f1,2 || true)
+if [ -n "$hits" ]; then
+    echo "$hits"
+    echo "Найдены слова из приватного словаря: $(echo "$hits" | wc -l) строк." >&2
+    exit 1
+fi
+echo "Словарь: совпадений нет."

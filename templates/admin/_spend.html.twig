@@ -1,0 +1,47 @@
+{# Расход за три периода. Архивные навыки показываются одним итогом. #}
+{% macro row(name, periods, query) %}
+    <tr role="row">
+        <th scope="row" role="rowheader" class="xa-record-wide">
+            {% if query %}<a href="{{ path('xdep_ai_admin_journal', query) }}" aria-label="Вызовы за 30 дней в журнале · {{ name }}">{{ name }}</a>{% else %}{{ name }}{% endif %}
+        </th>
+        {% for period, title in {today: 'Сегодня', week: '7 дней', month: '30 дней'} %}
+            <td class="num" role="cell">
+                <span class="xa-record-label" aria-hidden="true" hidden>{{ title }}</span>
+                {% set cost = periods[period].cost_micro_rub ?? 0 %}
+                {{ cost|xdep_ai_rub(cost < 10000) }}
+            </td>
+        {% endfor %}
+        <td class="num" role="cell">
+            <span class="xa-record-label" aria-hidden="true" hidden>Вызовов за 30 дней</span>
+            {{ periods.month.calls ?? 0 }}
+            {% if periods.month.pending ?? 0 %}<span class="xa-overview-who-pending"><span class="xa-badge wait">{{ periods.month.pending }} без итога</span></span>{% endif %}
+        </td>
+    </tr>
+{% endmacro %}
+
+{% if rows is null %}
+    <p class="xa-muted">Не удалось прочитать списания. Подробности в логе приложения.</p>
+{% elseif rows is empty and not archived|default([]) %}
+    <p class="xa-muted">За 30 дней нет допущенных попыток вызова.</p>
+{% else %}
+    <div class="xa-scroll xa-records-scroll" tabindex="0" role="region" aria-label="{{ label }}">
+        <table class="xa-records" role="table">
+            <thead role="rowgroup"><tr role="row">
+                <th scope="col" role="columnheader">Группа</th>
+                <th scope="col" role="columnheader" class="num">Сегодня</th>
+                <th scope="col" role="columnheader" class="num">7 дней</th>
+                <th scope="col" role="columnheader" class="num">30 дней</th>
+                <th scope="col" role="columnheader" class="num">Вызовов за 30 дней</th>
+            </tr></thead>
+            <tbody role="rowgroup">
+            {% for name, periods in rows %}
+                {% set query = dimension|default(null) ? base_query|merge({(dimension): name}) : base_query %}
+                {{ _self.row(skills[name].title ?? name, periods, query) }}
+            {% endfor %}
+            {% if archived|default([]) %}
+                {{ _self.row('Архивные навыки', archived, null) }}
+            {% endif %}
+            </tbody>
+        </table>
+    </div>
+{% endif %}

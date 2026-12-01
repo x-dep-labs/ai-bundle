@@ -1,0 +1,31 @@
+{# Таблица «кто потратил». Ждёт: rows — список или null (не прочитано), from — дата начала для ссылки в журнал, has_calls, label. #}
+{% if rows is null %}
+    <p class="xa-muted"><span class="xa-badge off">Не удалось прочитать</span> Подробности в логе приложения.</p>
+{% elseif rows is empty %}
+    <p class="xa-muted">{{ has_calls ? 'За этот период нет допущенных попыток вызова.' : 'Вызовов ещё не было.' }}</p>
+{% else %}
+<div class="xa-scroll xa-records-scroll" tabindex="0" role="region" aria-label="{{ label }}">
+<table class="xa-records" role="table">
+    <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Метка</th><th scope="col" role="columnheader" class="num">Вызовов</th><th scope="col" role="columnheader" class="num">Списано</th><th scope="col" role="columnheader">Журнал</th></tr></thead>
+    <tbody role="rowgroup">
+    {% for row in rows %}
+        <tr role="row">
+            <th scope="row" role="rowheader" class="xa-record-wide"><code>{{ row.subject }}</code></th>
+            <td class="num" role="cell">
+                <span class="xa-record-label" aria-hidden="true" hidden>Вызовов</span>
+                {{ row.calls }}
+            </td>
+            <td class="num" role="cell">
+                <span class="xa-record-label" aria-hidden="true" hidden>Списано</span>
+                {{ row.cost_micro_rub|xdep_ai_rub(row.cost_micro_rub < 10000) }}
+                {% if row.pending %}
+                    <div class="xa-overview-who-pending"><span class="xa-badge wait">{{ row.pending }} без итога</span></div>
+                {% endif %}
+            </td>
+            <td class="xa-record-wide" role="cell"><a class="xa-small" href="{{ path('xdep_ai_admin_journal', {subject: row.subject, caller: caller, from: from, to: to, outcome: 'attempted'}) }}" aria-label="В журнал · {{ row.subject }}">в журнал</a></td>
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
+</div>
+{% endif %}

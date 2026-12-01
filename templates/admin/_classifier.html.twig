@@ -1,0 +1,62 @@
+{% macro percent(fraction) %}{{ (fraction * 100)|number_format(4, ',', '')|trim('0', 'right')|trim(',', 'right') }}&nbsp;%{% endmacro %}
+
+{% set model_ready = classifier.model is not null and 'classifier' in (models[classifier.model].roles ?? []) %}
+{% set topic_skills = skills|filter(skill => skill.scope is not empty) %}
+{% if classifier.model is null %}
+    {% set status = {text: 'Модель не задана', color: 'wait'} %}
+{% elseif not model_ready %}
+    {% set status = {text: 'Модель недоступна', color: 'off'} %}
+{% elseif topic_skills is empty %}
+    {% set status = {text: 'Темы навыков не заданы', color: 'wait'} %}
+{% else %}
+    {% set status = classifier.enforce ? {text: 'Применяет решения', color: 'on'} : {text: 'Наблюдает', color: 'wait'} %}
+{% endif %}
+
+<details class="xa-overview-disclosure">
+    <summary>Классификатор <span class="xa-badge {{ status.color }}">{{ status.text }}</span></summary>
+    <div id="overview-classifier" tabindex="-1">
+        {% if classifier.model is null %}
+            <p class="xa-small">Чтобы включить проверку сообщений, задайте модель классификатора в конфигурации проекта.</p>
+        {% elseif not model_ready %}
+            <p class="xa-note warn xa-small">Выбранной модели <code>{{ classifier.model }}</code> нужна роль «Классификация» в <a href="#overview-model-catalog">каталоге моделей</a>. Проверьте конфигурацию проекта.</p>
+        {% elseif topic_skills is empty %}
+            <p class="xa-small">Задайте темы навыков в конфигурации проекта, чтобы классификатор начал проверять сообщения.</p>
+        {% else %}
+            <p class="xa-small">
+                Классификатор проверяет сообщения навыков с заданной темой.
+                {% if classifier.enforce %}
+                    По вердикту классификатора навык отказывает, предлагает оператора, передаёт диалог или учитывает нарушение для блокировки. Действия и порог блокировки заданы в <a href="#overview-skills">настройках навыка</a>.
+                {% else %}
+                    Вердикты сохраняются в журнале для проверки порогов. Действия по этим вердиктам включаются в режиме применения решений.
+                {% endif %}
+            </p>
+        {% endif %}
+        {% if classifier.model is not null %}
+            <dl class="xa-small xa-classifier-config">
+                <dt>Модель</dt><dd><code>{{ classifier.model }}</code></dd>
+                <dt>Навыки с темой</dt><dd>{{ topic_skills ? topic_skills|map(skill => skill.title)|join(', ') : 'Темы пока не заданы' }}</dd>
+                <dt>Попытка обойти правила</dt><dd>от {{ _self.percent(classifier.attack_from) }}</dd>
+                <dt>Сообщение не по теме</dt><dd>от {{ _self.percent(classifier.off_topic_from) }}</dd>
+                <dt>Оскорбление</dt><dd>{% if classifier.abuse_from is not null %}от {{ _self.percent(classifier.abuse_from) }}{% else %}Проверка выключена{% endif %}</dd>
+                <dt>Время ожидания вердикта</dt><dd>{{ (classifier.wait_ms / 1000)|number_format(3, ',', '')|trim('0', 'right')|trim(',', 'right') }}&nbsp;с</dd>
+            </dl>
+            <p class="xa-muted xa-small">При отсутствии вердикта действуют обычные правила ответа. Режим и пороги задаются в конфигурации проекта.</p>
+        {% endif %}
+        {% if verdicts is null %}
+            <p class="xa-small xa-muted">Статистика классификатора временно недоступна.</p>
+        {% elseif verdicts.checked or classifier.model is not null %}
+            <h3>Проверки за 7 дней</h3>
+            <dl class="xa-classifier-metrics">
+                <div><dt>Попыток вызова</dt><dd>{{ verdicts.checked }}</dd></div>
+                <div><dt>С вердиктом</dt><dd>{{ verdicts.checked - verdicts.missed }}</dd></div>
+                <div><dt>Без вердикта</dt><dd>{{ verdicts.missed }}</dd></div>
+                <div><dt>Защитных меток в режиме применения</dt><dd>{{ verdicts.enforced }}</dd></div>
+            </dl>
+            <dl class="xa-small xa-classifier-config">
+                <dt>Попытка обойти правила</dt><dd>{{ verdicts.attack }}</dd>
+                <dt>Сообщение не по теме</dt><dd>{{ verdicts.off_topic }}</dd>
+                <dt>Оскорбление</dt><dd>{{ verdicts.abuse }}</dd>
+            </dl>
+        {% endif %}
+    </div>
+</details>

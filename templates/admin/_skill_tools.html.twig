@@ -1,0 +1,78 @@
+<section class="xa-card" id="skill-tools" aria-labelledby="skill-tools-title">
+    <h2 id="skill-tools-title">Инструменты</h2>
+    <p>Публичные инструменты доступны гостям. Для личного виджета приложение определяет клиента и предоставляет данные только для него.</p>
+    {% set paused = not ai_state.enabled or not skill_state.enabled %}
+    {% if paused %}
+        <p class="xa-note warn">{{ not ai_state.enabled ? 'Ответы ИИ на общей ручной паузе.' : 'Навык на ручной паузе.' }} Виджеты этого навыка недоступны. <a href="{{ not ai_state.enabled ? path('xdep_ai_admin_overview', {_fragment: 'overview-state'}) : '#skill-state' }}">Посмотреть состояние</a></p>
+    {% endif %}
+    <ul class="xa-tool-list" role="list">
+        {% for tool in tools %}
+            {% set id = 'tool-' ~ tool.name %}
+            <li>
+                {% if tool.meta %}
+                    {% set result = feedback.tool|default(null) == tool.name ? feedback : null %}
+                    {% set enabled = tool.state.enabled %}
+                    {% set retry = result and result.error and result.enabled != enabled %}
+                    <details id="{{ id }}" class="xa-skill-tool"{% if result %} open{% endif %}>
+                        <summary id="{{ id }}-summary">
+                            <span class="xa-tool-summary">
+                                <span>{{ tool.meta.title }}</span>
+                                <span class="xa-tool-summary-meta">
+                                    <span class="xa-muted xa-small xa-tool-summary-audience">{{ tool.meta.guests ? 'Гости и клиенты' : 'Только клиенты' }}</span>
+                                    <span class="xa-badge {{ not enabled ? 'off' : (paused ? 'wait' : 'on') }}">{{ not enabled ? 'Выключен' : (paused ? 'На паузе' : 'Включён') }}</span>
+                                </span>
+                            </span>
+                        </summary>
+                        <div class="xa-skill-tool-body" id="{{ id }}-body" tabindex="-1">
+                            {% if result %}
+                                <p id="{{ id }}-feedback" class="xa-flash {{ retry ? 'error' : 'ok' }}" role="{{ retry ? 'alert' : 'status' }}" tabindex="-1" autofocus>
+                                    <strong>{{ tool.meta.title }}.</strong>
+                                    {% if retry %}{{ result.error }}
+                                    {% elseif result.enabled != enabled %}После сохранения состояние изменилось снова. Проверьте статус в строке инструмента.
+                                    {% elseif not result.changed %}Инструмент уже {{ enabled ? 'включён' : 'выключен' }}.
+                                    {% elseif enabled %}Инструмент включён во всех подключённых навыках.{% if paused %} Виджеты этого навыка будут доступны после снятия ручной паузы.{% endif %}
+                                    {% else %}Модели инструмент больше не предлагается. При повторной загрузке виджеты этого инструмента не покажут данные.
+                                    {% endif %}
+                                </p>
+                            {% endif %}
+                            <p class="xa-small" id="{{ id }}-impact">
+                                {{ enabled ? 'Выключение действует' : 'Включение действует' }} во всех подключённых навыках.
+                                {% if enabled %}В новых и повторно открытых виджетах данные станут недоступны.
+                                {% else %}Доступность в каждом навыке зависит от его ручной паузы и общего переключателя ИИ.{% endif %}
+                            </p>
+                            <p class="xa-small">Навыки
+                                {% for other in tool.skills %}
+                                    {% if other.key == skill.key %}<strong>{{ other.title }}</strong>{% else %}<a href="{{ path('xdep_ai_admin_skill', {key: other.key, _fragment: id ~ '-body'}) }}">{{ other.title }}</a>{% endif %}{{ not loop.last ? ', ' }}
+                                {% endfor %}
+                            </p>
+                            <form method="post" action="{{ path('xdep_ai_admin_switch') }}" aria-labelledby="{{ id }}-summary" aria-describedby="{{ id }}-impact">
+                                <input type="hidden" name="_token" value="{{ csrf_token('xdep_ai_admin') }}">
+                                <input type="hidden" name="scope" value="tool:{{ tool.name }}">
+                                <input type="hidden" name="back" value="{{ skill.key }}">
+                                <input type="hidden" name="enabled" value="{{ enabled ? 0 : 1 }}">
+                                <div class="xa-row">
+                                    <div class="grow">
+                                        <label for="{{ id }}-reason">Причина {{ enabled ? 'выключения' : 'включения' }} (обязательно)</label>
+                                        <input id="{{ id }}-reason" name="reason" maxlength="500" value="{{ retry ? result.reason : '' }}"{% if retry and result.invalid %} aria-invalid="true" aria-describedby="{{ id }}-feedback"{% endif %} required>
+                                    </div>
+                                    <button type="submit" class="{{ enabled ? 'danger' : '' }}">{{ enabled ? 'Выключить' : 'Включить' }} инструмент</button>
+                                </div>
+                            </form>
+                            {% if tool.state.at %}
+                                <p class="xa-small xa-muted">{{ enabled ? 'Включил' : 'Выключил' }} {{ tool.state.by }} · <time datetime="{{ tool.state.at|date('c') }}">{{ tool.state.at|date('d.m.Y H:i:s T') }}</time><br>{{ tool.state.reason }}</p>
+                            {% endif %}
+                            <p class="xa-small"><a href="{{ path('xdep_ai_admin_overview', {changes: 1, change_tool: tool.name, _fragment: 'overview-changes'}) }}">История переключений</a></p>
+                            <dl class="xa-tool-technical xa-small">
+                                <dt>Ключ инструмента</dt><dd><code>{{ tool.name }}</code></dd>
+                                <dt>Описание для модели</dt><dd>{{ tool.meta.description }}</dd>
+                                <dt>Сообщение в чате</dt><dd><q>{{ tool.meta.stage }}</q></dd>
+                            </dl>
+                        </div>
+                    </details>
+                {% else %}
+                    <p id="{{ id }}" class="xa-note warn"><strong>Инструмент <code>{{ tool.name }}</code> не подключён.</strong> Проверьте ключ и регистрацию сервиса в конфигурации проекта.</p>
+                {% endif %}
+            </li>
+        {% endfor %}
+    </ul>
+</section>

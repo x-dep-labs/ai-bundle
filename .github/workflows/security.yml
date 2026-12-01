@@ -1,0 +1,44 @@
+# Security-гейт: уязвимости зависимостей, утечки секретов, чужие данные в файлах пакета.
+# Еженедельный запуск ловит новые уязвимости в зависимостях без изменений в коде.
+name: Security
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  schedule:
+    - cron: '23 5 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  security:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.4'
+          coverage: none
+          tools: composer:v2
+      - run: make install
+      - run: make audit public gitleaks
+      # Приватный словарь сопровождающих хранится секретом. В PR и в форках секрета нет — там проверка словаря
+      # пропускается; в основном репозитории на main и на тегах она обязательна.
+      - name: Приватный словарь
+        env:
+          DENYLIST: ${{ secrets.DENYLIST }}
+          REQUIRED: ${{ github.repository_owner == 'x-dep-labs' && github.event_name != 'pull_request' }}
+        run: |
+          if [ -n "$DENYLIST" ]; then
+            printf '%s\n' "$DENYLIST" > "$RUNNER_TEMP/denylist.txt"
+            DENYLIST_FILE="$RUNNER_TEMP/denylist.txt" make denylist
+          elif [ "$REQUIRED" = true ]; then
+            echo "Секрет DENYLIST не задан" >&2; exit 1
+          else
+            DENYLIST_OPTIONAL=1 make denylist
+          fi

@@ -1,0 +1,74 @@
+{% macro rubles(amount) %}{{ amount|number_format(2, ',', ' ') }}&nbsp;₽{% endmacro %}
+
+<section aria-labelledby="overview-provider">
+    <h2 id="overview-provider">Провайдер AITunnel</h2>
+    <p class="xa-provider-state" id="provider-check-result"{% if just_checked %} tabindex="-1" autofocus{% endif %}>
+        {% if not has_key %}
+            <span class="xa-badge off">Не заданы ключ или адрес провайдера (base_url)</span>
+        {% elseif not check %}
+            <span class="xa-badge">Ключ задан, проверка ещё не выполнена</span>
+        {% elseif check.ok %}
+            <span class="xa-badge {{ check.balance is null ? 'wait' : 'on' }}">{{ check.balance is null ? 'Ключ принят, баланс недоступен' : 'Ключ принят AITunnel' }}</span>
+        {% else %}
+            <span class="xa-badge off">{{ check.error }}</span>
+        {% endif %}
+        {% if check %}
+            <span class="xa-muted xa-small">Проверено <time datetime="{{ check.checked_at }}">{{ check.checked_at|date('d.m.Y H:i T') }}</time></span>
+        {% endif %}
+    </p>
+    {% if not has_key %}
+        <p class="xa-muted xa-small">Задайте ключ AITunnel в конфигурации проекта. После этого здесь можно проверить ключ и баланс.</p>
+    {% else %}
+        {% if check and check.ok %}
+            {% set reset_labels = {daily: 'Ежедневное обновление', weekly: 'Еженедельное обновление', monthly: 'Ежемесячное обновление'} %}
+            {% set reset_label = reset_labels[check.budget_period] ?? null %}
+            {% set budget_exhausted = check.budget_initial is not null and check.budget_remaining is not null and check.budget_remaining <= 0 %}
+            {% set low_balance = check.balance is not null and check.balance <= 0 %}
+            <dl class="xa-provider-details xa-small">
+                <dt>Бюджет ключа</dt>
+                <dd>
+                    {% if not check.budget_limited %}
+                        Без лимита
+                    {% elseif check.budget_remaining is null or check.budget_initial is null %}
+                        Данные недоступны
+                    {% else %}
+                        {% if budget_exhausted %}<strong>Исчерпан.</strong> {% endif %}Осталось {{ _self.rubles(check.budget_remaining) }} из {{ _self.rubles(check.budget_initial) }}
+                        {% if check.budget_resets_at %}
+                            <br><span class="xa-muted">Обновление <time datetime="{{ check.budget_resets_at }}">{{ check.budget_resets_at|date('d.m.Y H:i T') }}</time></span>
+                        {% elseif reset_label %}
+                            <br><span class="xa-muted">{{ reset_label }}</span>
+                        {% elseif not check.budget_period %}
+                            <br><span class="xa-muted">Без автоматического обновления</span>
+                        {% endif %}
+                    {% endif %}
+                </dd>
+                <dt>Баланс аккаунта</dt><dd>{{ check.balance is null ? 'Недоступен. Повторите проверку.' : _self.rubles(check.balance) }}</dd>
+                {% if check.expires_at %}
+                    <dt>Ключ действует до</dt><dd><time datetime="{{ check.expires_at }}">{{ check.expires_at|date('d.m.Y H:i T') }}</time></dd>
+                {% endif %}
+                {% if check.key_name %}<dt>Название ключа</dt><dd>{{ check.key_name }}</dd>{% endif %}
+            </dl>
+            {% if budget_exhausted or low_balance %}
+                <p class="xa-small">
+                    {% if budget_exhausted %}Увеличьте лимит ключа{% if reset_label or check.budget_resets_at %} или дождитесь обновления{% endif %}. {% endif %}
+                    {% if low_balance %}Проверьте доступные средства и при необходимости пополните баланс. {% endif %}
+                    {% if panel_url %}<a href="{{ panel_url }}">Открыть кабинет провайдера</a>{% endif %}
+                </p>
+            {% endif %}
+        {% elseif check %}
+            {% if check.status in [401, 403] %}
+                <p class="xa-small">Проверьте срок и статус ключа в {% if panel_url %}<a href="{{ panel_url }}">кабинете провайдера</a>{% else %}кабинете провайдера{% endif %}. Если ключ заменили, обновите его в конфигурации проекта.</p>
+            {% else %}
+                <p class="xa-small">Повторите проверку позже. Если ошибка сохраняется, передайте её администратору проекта.</p>
+            {% endif %}
+        {% endif %}
+        <form method="post" action="{{ path('xdep_ai_admin_check') }}" class="xa-row xa-overview-provider-check" id="provider-check-form" data-pending-message="Проверяем ключ и баланс…">
+            <input type="hidden" name="_token" value="{{ csrf_token('xdep_ai_admin') }}">
+            <button type="submit" class="quiet" aria-describedby="provider-check-hint">Проверить ключ и баланс</button>
+            <span class="xa-muted xa-small" id="provider-check-hint">
+                <span data-idle-hint>Бесплатно, без вызова модели.</span>
+                <span role="status" data-pending-status></span>
+            </span>
+        </form>
+    {% endif %}
+</section>

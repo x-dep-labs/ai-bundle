@@ -1,0 +1,89 @@
+{% from '@XDepAi/admin/_classifier.html.twig' import percent %}
+{% macro field(key, label, range, value, error, hint = '') %}
+    {% set id = 'protection_' ~ key %}
+    {% set decimal = key == 'block_growth' %}
+    <div>
+        <label for="{{ id }}">{{ label }}</label>
+        <input type="text" id="{{ id }}" name="protection[{{ key }}]" inputmode="{{ decimal ? 'decimal' : 'numeric' }}"
+            pattern="{{ decimal ? '[0-9]+(?:[,.][0-9]{1,2})?' : '[0-9]+' }}" title="От {{ range[0] }} до {{ range[1] }}"
+            value="{{ value }}" aria-describedby="{{ id }}-hint{% if error %} {{ id }}-error{% endif %}"
+            {% if error %}aria-invalid="true"{% endif %} required>
+        <p class="xa-muted xa-small" id="{{ id }}-hint">От {{ range[0]|number_format(0, ',', ' ') }} до {{ range[1]|number_format(0, ',', ' ') }}. {{ hint }}</p>
+        {% if error %}<p class="xa-skill-limit-error xa-small" id="{{ id }}-error">{{ error }}</p>{% endif %}
+    </div>
+{% endmacro %}
+
+{% set has_role = classifier.model is not null and 'classifier' in (models[classifier.model].roles ?? []) %}
+{% set running = has_role and skill.scope is not empty %}
+{% set thresholds = {off_topic: classifier.off_topic_from, attack: classifier.attack_from, abuse: classifier.abuse_from} %}
+{% set saved = current.toArray %}
+
+<fieldset class="xa-skill-section" id="skill-protection" tabindex="-1">
+    <legend>Защита от нарушений</legend>
+    <p>
+        {% if classifier.model is null %}<span class="xa-badge wait">Модель не задана</span> Новые сообщения проходят без классификации.
+        {% elseif not has_role %}<span class="xa-badge off">Модель недоступна</span> Для <code>{{ classifier.model }}</code> нужна роль классификации.
+        {% elseif skill.scope is empty %}<span class="xa-badge wait">Тема навыка не задана</span> Классификатор проверяет навыки с заданной темой.
+        {% elseif classifier.enforce %}<span class="xa-badge on">Применяет решения</span> При защитном вердикте действует выбранное ниже действие.
+        {% else %}<span class="xa-badge wait">Наблюдает</span> Вердикты записываются в журнал. Для действий по новым вердиктам нужен режим применения.
+        {% endif %}
+    </p>
+    <p class="xa-muted xa-small"><a href="{{ overview }}#overview-classifier">Режим и пороги классификатора</a> задаются в проекте.
+        {% if running %}При сбое проверки или задержке свыше {{ (classifier.wait_ms / 1000)|number_format(3, ',', '')|trim('0', 'right')|trim(',', 'right') }} с чат работает по обычным правилам.{% endif %}
+    </p>
+    {% if checks is null %}
+        <p class="xa-note warn xa-small">Данные недавних проверок временно недоступны.</p>
+    {% elseif not checks.checked %}
+        <p class="xa-muted xa-small">За 7 дней допущенных проверок навыка в журнале нет.</p>
+    {% else %}
+        <p class="xa-small">За 7 дней проверок навыка {{ checks.checked }}, без вердикта {{ checks.missed }}, с защитной меткой {{ checks.attack + checks.abuse + checks.off_topic }}.</p>
+    {% endif %}
+
+    <fieldset class="xa-protection-group">
+        <legend>Действия по вердикту</legend>
+        <div class="xa-fields">
+            {% for key, threshold in thresholds %}
+                {% set field_id = 'protection_' ~ key %}
+                {% set selected = draft.protection[key] ?? saved[key] %}
+                <div>
+                    <label for="{{ field_id }}">{{ titles[key] }}</label>
+                    <select id="{{ field_id }}" name="protection[{{ key }}]" aria-describedby="{{ field_id }}-hint{% if invalid == field_id %} {{ field_id }}-error{% endif %}"{% if invalid == field_id %} aria-invalid="true"{% endif %} required>
+                        {% if selected not in actions|keys %}<option value="" selected>Выберите действие</option>{% endif %}
+                        {% for value, label in actions %}<option value="{{ value }}" {{ selected == value ? 'selected' }}>{{ label }}</option>{% endfor %}
+                    </select>
+                    <p class="xa-muted xa-small" id="{{ field_id }}-hint">{% if threshold is null %}Проверка оскорблений выключена.{% else %}Порог проекта от {{ percent(threshold) }}.{% endif %}</p>
+                    {% if invalid == field_id %}<p class="xa-skill-limit-error xa-small" id="{{ field_id }}-error">{{ draft.error }}</p>{% endif %}
+                </div>
+            {% endfor %}
+        </div>
+    </fieldset>
+
+    <fieldset class="xa-protection-group">
+        <legend>Временная блокировка</legend>
+        <p class="xa-muted xa-small">Счётчик берёт защитные метки, полученные в режиме применения, по категориям с действием «Отказать и учесть нарушение». Метка учитывается независимо от итога хода. При достижении порога блокировка действует со следующей попытки. Срок считается от последней учтённой метки.</p>
+        <div class="xa-fields">
+            {% for key, label in {strikes: 'Нарушений до блокировки', block_minutes: 'Первый срок, мин', block_growth: 'Множитель срока', block_max_minutes: 'Максимальный срок, мин', strike_days: 'Окно учёта, суток'} %}
+                {% set hints = {strikes: '0 выключает временную блокировку.', block_minutes: '0 выключает временную блокировку.', block_growth: '1 сохраняет срок. До двух знаков после запятой.', block_max_minutes: 'Ограничивает и первый срок.', strike_days: 'Скользящее окно последних суток.'} %}
+                {{ _self.field(key, label, ranges[key], draft.protection[key] ?? saved[key], invalid == 'protection_' ~ key ? draft.error : null, hints[key]) }}
+            {% endfor %}
+        </div>
+        <p class="xa-muted xa-small">При изменении настроек и выходе записей из окна блокировки пересчитываются. Наблюдение или выключение проверки может оставить блокировки по прошлым нарушениям.</p>
+    </fieldset>
+
+    <fieldset class="xa-protection-group">
+        <legend>Связь со специалистом</legend>
+        <p class="xa-muted xa-small">{{ xdep_ai_operator_note|default('Способ связи задаёт проект.') }} Предложение делается один раз за диалог.</p>
+        <div class="xa-fields">
+            {{ _self.field('wait_messages', 'Сколько неясных реплик ждать', ranges.wait_messages, draft.protection.wait_messages ?? saved.wait_messages,
+                invalid == 'protection_wait_messages' ? draft.error : null, 'После предложения связи чат ждёт уточнения. Когда ожидание исчерпано, возвращается к обычному ответу.') }}
+            {{ _self.field('repeated_talk', 'Реплик без ответа по делу подряд', ranges.repeated_talk, draft.protection.repeated_talk ?? saved.repeated_talk,
+                invalid == 'protection_repeated_talk' ? draft.error : null, '0 выключает предложение по серии реплик. Учитывается окно истории, нужен запущенный классификатор. Работает и в наблюдении.') }}
+        </div>
+    </fieldset>
+
+    <nav class="xa-section-nav xa-small" aria-label="Проверить работу защиты">
+        <a href="{{ path('xdep_ai_admin_journal', check_query) }}">Журнал проверок</a>
+        <a href="{{ path('xdep_ai_admin_journal', {skill: skill.key, caller: 'users', outcome: 'refused', reason: 'blocked'}) }}">Отказы при блокировке</a>
+        <a href="{{ path('xdep_ai_admin_violations', {skill: skill.key}) }}">Нарушители и снятие блокировки</a>
+    </nav>
+</fieldset>

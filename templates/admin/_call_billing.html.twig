@@ -1,0 +1,10 @@
+{% if call.outcome == 'refused' %}
+    <span class="xa-small xa-muted">Шлюз отказал до вызова</span>
+{% elseif call.outcome == 'started' or call.costPending %}
+    <span class="xa-badge wait">{{ call.outcome == 'started' ? 'Вызов открыт' : 'Ожидает сверки' }}</span>
+    {% if call.costMicroRub > 0 %}<div class="xa-muted xa-small">Учтено {{ call.costMicroRub|xdep_ai_rub(true) }}</div>{% endif %}
+    <div class="xa-muted xa-small">Резерв {{ max(call.costMicroRub, call.reservedMicroRub)|xdep_ai_rub(true) }}</div>
+{% else %}
+    {{ call.costMicroRub|xdep_ai_rub(true) }}
+    {% if call.reservedMicroRub > 0 and call.costMicroRub > call.reservedMicroRub %}<div><span class="xa-badge wait">Дороже резерва</span></div>{% endif %}
+{% endif %}

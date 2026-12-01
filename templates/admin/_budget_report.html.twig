@@ -1,0 +1,142 @@
+{# Динамика, «кто потратил» и отказы. Ждёт: report — как его отдаёт AdminController::budgetReport(). #}
+{% macro chart(c, size, total) %}
+    <svg class="xa-chart xa-chart-{{ size }}" id="spend-chart-{{ size }}" viewBox="0 0 {{ c.width }} {{ c.height }}" role="img" aria-labelledby="spend-chart-title-{{ size }} spend-chart-desc-{{ size }}">
+        <title id="spend-chart-title-{{ size }}">Занято в бюджете по дням за 30 дней</title>
+        <desc id="spend-chart-desc-{{ size }}">Всего {{ total|xdep_ai_rub }} с учётом резервов.{% if c.limit is not null %} Текущий дневной предел {{ c.limit|xdep_ai_rub }} показан для сравнения.{% endif %} Числа по дням доступны в таблице.</desc>
+        {% for tick in c.ticks %}
+            <line class="xa-axis" x1="{{ c.left }}" x2="{{ c.right }}" y1="{{ tick.y }}" y2="{{ tick.y }}"/>
+            <text x="{{ c.left - 6 }}" y="{{ tick.y + 4 }}" text-anchor="end">{{ tick.label }}</text>
+        {% endfor %}
+        {% for bar in c.bars %}
+            <rect class="xa-bar{{ bar.over ? ' over' : '' }}" x="{{ bar.x }}" y="{{ bar.y }}" width="{{ bar.w }}" height="{{ bar.h }}"><title>{{ bar.label }} — {{ bar.micro_rub|xdep_ai_rub(bar.micro_rub < 10000) }}{{ bar.over ? ', выше текущего дневного предела' : '' }}</title></rect>
+        {% endfor %}
+        {% for label in c.x_labels %}
+            <text x="{{ label.x }}" y="{{ c.bottom }}" text-anchor="{{ label.anchor }}">{{ label.label }}</text>
+        {% endfor %}
+        {% if c.limit_y is not null %}
+            <line class="xa-limit" x1="{{ c.left }}" x2="{{ c.right }}" y1="{{ c.limit_y }}" y2="{{ c.limit_y }}"/>
+        {% endif %}
+    </svg>
+{% endmacro %}
+{% set has_calls = report.has_calls ?? true %}
+<section id="spend-days" aria-labelledby="overview-spend-days">
+    <h3 id="overview-spend-days">Занято в бюджете по дням</h3>
+    {% if recorded and recorded.calls %}
+        <p class="xa-muted xa-small">
+            Списано по журналу за 30 дней <strong>{{ recorded.cost_micro_rub|xdep_ai_rub(recorded.cost_micro_rub < 10000) }}</strong>.
+            {% if recorded.pending %}Без итоговой стоимости <strong>{{ recorded.pending }}</strong>.{% endif %}
+            {% if recorded.pending and can_reconcile %}<a href="#budget-reconciliation">Перейти к сверке</a>.{% endif %}
+        </p>
+    {% elseif recorded is null %}
+        <p class="xa-muted xa-small">Списания по журналу временно недоступны.</p>
+    {% endif %}
+    {% if report.chart is null %}
+        <p class="xa-muted"><span class="xa-badge off">Не удалось прочитать</span> Подробности в логе приложения.</p>
+    {% elseif report.chart.wide.empty %}
+        <p class="xa-muted">{{ has_calls ? 'За 30 дней в бюджете ничего не занято.' : 'Вызовов ещё не было.' }}</p>
+    {% else %}
+        {% set c = report.chart.wide %}
+        {% set first_day = c.bars|first %}
+        {% set last_day = c.bars|last %}
+        <p class="xa-muted xa-small">{{ first_day.day|date('d.m.Y') }} – {{ last_day.day|date('d.m.Y') }}. Занято <strong>{{ report.chart.total|xdep_ai_rub(report.chart.total < 10000) }}</strong>, включая резерв по вызовам без итоговой стоимости.</p>
+        <div class="xa-overview-chart">
+            {{ _self.chart(c, 'wide', report.chart.total) }}
+            {{ _self.chart(report.chart.compact, 'compact', report.chart.total) }}
+        </div>
+        {% if c.limit is not null %}
+            {% set exceeds = c.bars|filter(bar => bar.over)|length %}
+            <p class="xa-muted xa-small xa-overview-chart-legend">
+                <span{% if c.limit_y is not null %} class="xa-overview-limit-key"{% endif %}>Текущий дневной предел {{ c.limit|xdep_ai_rub(true) }}{% if c.limit_y is null %} выше шкалы{% endif %}</span>
+                {% if exceeds %}<span>Выше текущего предела — {{ exceeds }} дн.</span>{% endif %}
+            </p>
+        {% endif %}
+        <details class="xa-overview-disclosure">
+            <summary>Таблица по дням</summary>
+            <div>
+                <div class="xa-scroll xa-records-scroll" tabindex="0" role="region" aria-label="Таблица расхода по дням">
+                    <table class="xa-records" role="table">
+                        <thead role="rowgroup"><tr role="row">
+                            <th scope="col" role="columnheader">День</th>
+                            <th scope="col" role="columnheader" class="num">Занято</th>
+                            {% if c.limit is not null %}<th scope="col" role="columnheader" class="num">От текущего дневного предела</th>{% endif %}
+                        </tr></thead>
+                        <tbody role="rowgroup">
+                        {% for bar in c.bars|reverse %}
+                            <tr role="row">
+                                <th scope="row" role="rowheader" class="xa-record-wide"><a href="{{ path('xdep_ai_admin_journal', {from: bar.day, to: bar.day, outcome: 'attempted'}) }}" aria-label="Вызовы за {{ bar.day|date('d.m.Y') }} в журнале">{{ bar.day|date('d.m.Y') }}</a></th>
+                                <td class="num" role="cell">
+                                    <span class="xa-record-label" aria-hidden="true" hidden>Занято</span>
+                                    {{ bar.micro_rub|xdep_ai_rub(bar.micro_rub < 10000) }}
+                                </td>
+                                {% if c.limit is not null %}
+                                    <td class="num" role="cell">
+                                        <span class="xa-record-label" aria-hidden="true" hidden>От текущего дневного предела</span>
+                                        {% if c.limit > 0 %}{{ (bar.micro_rub * 100 / c.limit)|round }} %{% else %}—{% endif %}
+                                    </td>
+                                {% endif %}
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </details>
+    {% endif %}
+</section>
+
+<details class="xa-overview-disclosure" id="spend-who">
+    <summary>Расход по собеседникам</summary>
+    <div class="xa-overview-audiences">
+        {% if not has_calls
+            and report.who.today.person is same as([]) and report.who.today.guest is same as([])
+            and report.who.week.person is same as([]) and report.who.week.guest is same as([]) %}
+            <p class="xa-muted">Вызовов ещё не было.</p>
+        {% else %}
+            <p class="xa-muted xa-small">До десяти собеседников в каждой группе по учтённым списаниям. Метки обезличены.</p>
+            <div class="xa-overview-who">
+            {% for name, title in {today: 'Сегодня', week: 'За 7 дней'} %}
+                {% for caller, caller_title in {person: 'Клиенты', guest: 'Гости'} %}
+                    <div>
+                        {% set label = title ~ ': ' ~ caller_title|lower %}
+                        <h3>{{ label }}</h3>
+                        {% include '@XDepAi/admin/_who.html.twig' with {rows: report.who[name][caller], from: report.from[name], to: report.to, caller: caller, has_calls: has_calls, label: label} only %}
+                    </div>
+                {% endfor %}
+            {% endfor %}
+            </div>
+        {% endif %}
+    </div>
+</details>
+
+<details class="xa-overview-disclosure" id="refusals">
+    <summary>Отказы за 7 дней</summary>
+    <div>
+        {% set user_refusals = {outcome: 'refused', caller: 'users', from: report.from.week, to: report.to} %}
+        {% if report.refusals is null %}
+            <p class="xa-muted"><span class="xa-badge off">Не удалось прочитать</span> Подробности в логе приложения.</p>
+        {% elseif report.refusals is empty %}
+            <p class="xa-muted">{{ has_calls ? 'За 7 дней отказов клиентам и гостям не было.' : 'Вызовов ещё не было.' }}</p>
+        {% else %}
+            <p class="xa-muted xa-small">Отказы шлюза клиентам и гостям.</p>
+            <div class="xa-scroll" tabindex="0" role="region" aria-label="Причины отказов за 7 дней">
+                <table>
+                    <thead><tr><th scope="col">Причина</th><th scope="col" class="num">Отказов</th></tr></thead>
+                    <tbody>
+                    {% for row in report.refusals %}
+                        <tr>
+                            <th scope="row"><a href="{{ path('xdep_ai_admin_journal', user_refusals|merge({reason: row.reason})) }}">{{ row.reason|xdep_ai_label }}</a> <code class="xa-muted xa-small">{{ row.reason }}</code></th>
+                            <td class="num">{{ row.calls }}</td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <p class="xa-small"><a href="{{ path('xdep_ai_admin_journal', user_refusals) }}">Все отказы клиентам и гостям в журнале</a></p>
+        {% endif %}
+        {% if report.eval_refusals %}
+            <p class="xa-small"><a href="{{ path('xdep_ai_admin_journal', user_refusals|merge({caller: 'eval'})) }}">Отказы в эталонных прогонах</a> <span class="xa-badge">{{ report.eval_refusals }}</span></p>
+        {% elseif report.eval_refusals is null and report.refusals is not null %}
+            <p class="xa-small xa-muted">Не удалось прочитать отказы в эталонных прогонах.</p>
+        {% endif %}
+    </div>
+</details>

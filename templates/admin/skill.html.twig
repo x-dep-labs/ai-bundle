@@ -1,0 +1,435 @@
+{% extends '@XDepAi/admin/layout.html.twig' %}
+
+{% block title %}{{ skill.title }} · Настройки ИИ{% endblock %}
+
+{% block page_styles %}
+    #skill-switch-action { padding-block: 2px; }
+    @media (pointer: coarse) {
+        #skill-switch-action { min-block-size: 44px; align-content: center; }
+    }
+    .xa-skill-section {
+        min-inline-size: 0;
+        border: 0;
+        border-block-end: 1px solid var(--line);
+        padding: 0 0 var(--space-5);
+        margin: 0 0 var(--space-5);
+    }
+    .xa-skill-section legend {
+        padding: 0;
+        margin-block-end: var(--space-3);
+        font-size: 1rem;
+        font-weight: 700;
+    }
+    .xa-skill-section .xa-fields + .xa-fields { margin-block-start: var(--space-3); }
+    .xa-skill-limits { container: skill-limits / inline-size; }
+    .xa-skill-limit-groups { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5) var(--space-6); }
+    .xa-skill-limit-group { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+    .xa-skill-limit-group legend { margin-block-end: var(--space-2); font-size: .9375rem; }
+    .xa-skill-limit-group .xa-fields { grid-template-columns: minmax(0, 1fr); }
+    @container skill-limits (25rem <= inline-size < 54rem) {
+        .xa-skill-limit-group .xa-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @container skill-limits (inline-size >= 54rem) {
+        .xa-skill-limit-groups { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    .xa-skill-spend {
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
+        gap: var(--space-3);
+    }
+    .xa-skill-spend dt { font-size: .875rem; }
+    .xa-skill-spend dd { margin-block-start: var(--space-1); font-weight: 650; font-variant-numeric: tabular-nums; }
+    :is(.xa-skill-spend-link, .xa-skill-budget-link) { display: inline-flex; align-items: center; min-block-size: 24px; }
+    @media (pointer: coarse) { :is(.xa-skill-spend-link, .xa-skill-budget-link, #skill-limits input, #skill-protection input, #skill-protection select) { min-block-size: 44px; } }
+    #skill-budget > p { max-inline-size: 72ch; }
+    .xa-skill-version { display: block; margin-block-start: var(--space-1); font-weight: 500; }
+    .xa-skill-prompt-settings { container: skill-prompt / inline-size; }
+    .xa-skill-prompt-layout { display: grid; align-items: start; gap: var(--space-4) var(--space-6); }
+    @container skill-prompt (inline-size >= 57rem) {
+        .xa-skill-prompt-layout { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+        .xa-skill-models { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+        #max_tokens { max-inline-size: 12rem; }
+    }
+    .xa-skill-settings-draft { margin-block: var(--space-3) var(--space-5); }
+    .xa-skill-settings-draft dl { margin-block: var(--space-3); }
+    .xa-skill-settings-draft dt { font-weight: 650; }
+    .xa-skill-settings-draft dd { margin-inline-start: 0; margin-block-end: var(--space-2); overflow-wrap: anywhere; }
+    #skill-settings [aria-invalid="true"] { border-color: var(--bad); }
+    .xa-skill-limit-error { color: var(--bad); margin-block: var(--space-1) 0; }
+    #skill-settings :is(#prompt, #model, #max_tokens, #reason, #skill-settings-save, [id^="limit_"], [id^="protection_"]) { scroll-margin-block-start: 5rem; }
+    :is(#skill-limits, #skill-protection) { scroll-margin-block-start: 3rem; }
+    .xa-protection-group { min-inline-size: 0; border: 0; padding: 0; margin: var(--space-5) 0 0; }
+    .xa-protection-group legend { font-size: .9375rem; margin-block-end: var(--space-2); }
+    .xa-protection-group .xa-fields { align-items: start; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }
+    #skill-protection > p, .xa-protection-group > p { max-inline-size: 74ch; }
+    .xa-skill-knowledge-summary { margin-block: var(--space-3) var(--space-4); }
+    .xa-skill-knowledge-summary dd { max-inline-size: 68ch; }
+    .xa-skill-knowledge-summary a { display: inline-flex; align-items: center; min-block-size: 1.5rem; }
+    .xa-skill-rule-disclosure { border-block-start: 1px solid var(--line); padding-block-start: var(--space-2); }
+    .xa-skill-rule-disclosure summary { min-block-size: 2.75rem; padding-block: var(--space-2); }
+    .xa-skill-rule-disclosure .xa-pre { margin-block-start: var(--space-3); }
+    @media (max-width: 42rem) {
+        .xa-skill-knowledge-summary { grid-template-columns: minmax(0, 1fr); }
+        .xa-skill-knowledge-summary dd:not(:last-child) { margin-block-end: var(--space-2); }
+    }
+    @media (pointer: coarse) { .xa-skill-knowledge-summary a { min-block-size: 2.75rem; } }
+    @media (pointer: coarse) { #skill-protection nav a { display: inline-flex; align-items: center; min-block-size: 44px; } }
+    #prompt { field-sizing: content; max-block-size: 32rem; }
+    #skill-model-hint code { overflow-wrap: anywhere; }
+    .xa-skill-help { margin-block-start: var(--space-3); }
+    .xa-skill-help p { max-inline-size: 72ch; }
+    .xa-tool-list { margin: var(--space-4) 0 0; padding: 0; list-style: none; }
+    .xa-tool-list li { margin: 0; }
+    .xa-skill-tool { border-block-start: 1px solid var(--line); margin: 0; scroll-margin-block-start: var(--space-5); }
+    .xa-skill-tool > summary { min-block-size: 2.75rem; padding-block: var(--space-2); }
+    .xa-tool-summary { display: inline-grid; inline-size: calc(100% - 1.35rem); grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-1) var(--space-4); vertical-align: middle; }
+    .xa-tool-summary-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); }
+    .xa-tool-summary-audience { min-inline-size: 9rem; }
+    .xa-skill-tool-body { max-inline-size: 78ch; padding: var(--space-3) 0 var(--space-5); scroll-margin-block-start: 5rem; }
+    .xa-skill-tool-body input:not([type=hidden]), .xa-skill-tool-body button { min-block-size: 2.75rem; }
+    .xa-tool-technical { margin-block-start: var(--space-3); }
+    .xa-tool-technical dd { margin-inline-start: 0; }
+    .xa-tool-technical dd:last-child { overflow-wrap: anywhere; }
+    .xa-version-detail { margin-block-start: var(--space-5); padding-block-start: var(--space-4); border-block-start: 1px solid var(--line); scroll-margin-block-start: var(--space-4); }
+    .xa-version-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-4); }
+    .xa-version-actions a, .xa-version-disclosure summary { min-block-size: 2.75rem; align-content: center; }
+    .xa-version-disclosure { margin-block-start: var(--space-3); }
+    .xa-version-disclosure[open] > summary { margin-block-end: var(--space-2); }
+    .xa-version-values { max-inline-size: 78ch; row-gap: var(--space-2); }
+    .xa-version-values dd { min-inline-size: 0; overflow-wrap: anywhere; }
+    .xa-version-earlier { display: block; }
+    @media (max-width: 40rem) {
+        .xa-tool-summary, .xa-tool-technical { grid-template-columns: minmax(0, 1fr); }
+        .xa-tool-technical dd:not(:last-child) { margin-block-end: var(--space-2); }
+    }
+{% endblock %}
+
+{% block content %}
+<header class="xa-page-header">
+    <h1>{{ skill.title }} <code class="xa-muted">{{ skill.key }}</code></h1>
+    <p class="xa-lead">{{ skill.description }}</p>
+    <nav class="xa-section-nav xa-small" aria-label="На странице навыка">
+        <a href="#skill-budget">Бюджет</a>
+        <a href="#skill-settings">Настройки</a>
+        <a href="#skill-limits">Лимиты</a>
+        <a href="#skill-protection">Защита</a>
+        {% if skill.grounding %}<a href="#skill-knowledge">Правила ответа</a>{% endif %}
+        {% if tools %}<a href="#skill-tools">Инструменты</a>{% endif %}
+        <a href="#skill-versions-title">История версий</a>
+    </nav>
+</header>
+
+{% set overview = path('xdep_ai_admin_overview') %}
+{% set budget_unavailable = not budget_settings_known or (global_budget.is_set and not global_budget.usage_known) %}
+<div class="xa-grid">
+    <section class="xa-card" aria-labelledby="skill-state">
+        <h2 id="skill-state">Состояние навыка</h2>
+        {% set blockers = [] %}
+        {% if not ai_state.enabled %}
+            {% set blockers = blockers|merge([{text: 'Общая ручная пауза ИИ', href: overview ~ '#overview-state'}]) %}
+        {% endif %}
+        {% if budget_settings_known and not global_budget.is_set %}
+            {% set blockers = blockers|merge([{text: 'Задайте общий бюджет', href: overview ~ '#budget-form'}]) %}
+        {% elseif global_budget.stopped %}
+            {% set blockers = blockers|merge([{text: 'Пауза по общему бюджету', href: overview ~ '#budget-pause'}]) %}
+        {% endif %}
+        {% if budget.stopped %}
+            {% set blockers = blockers|merge([{text: 'Пауза по доле бюджета', href: '#skill-budget'}]) %}
+        {% endif %}
+        {% if not has_key %}
+            {% set blockers = blockers|merge([{text: 'Задайте ключ AITunnel', href: overview ~ '#overview-provider'}]) %}
+        {% endif %}
+        {% if current.model not in chat_models %}
+            {% set blockers = blockers|merge([{text: 'Выберите доступную чат-модель', href: '#model'}]) %}
+        {% endif %}
+        {% set share_at_limit = (budget.rows|filter(row => row.state == 'exhausted')) is not empty %}
+        {% set global_at_limit = (global_budget.rows|filter(row => row.state == 'exhausted')) is not empty %}
+        {% set budget_at_limit = (share_at_limit or global_at_limit) and not (budget.stopped or global_budget.stopped) %}
+        {% set last_key_rejected = provider_check and provider_check.status in [401, 403] %}
+        {% set status = 'Вызовы навыка разрешены' %}
+        {% if not state.enabled %}{% set status = 'Навык на ручной паузе' %}
+        {% elseif blockers %}{% set status = 'Включён с ограничениями' %}
+        {% elseif budget_at_limit %}{% set status = 'Достигнут предел бюджета' %}
+        {% elseif budget_unavailable %}{% set status = 'Бюджет требует проверки' %}
+        {% elseif last_key_rejected %}{% set status = 'Ключ требует проверки' %}{% endif %}
+        {% include '@XDepAi/admin/_switch.html.twig' with {
+            scope: 'skill:' ~ skill.key, state: state, what: 'навык', status: status, blockers: blockers,
+            budget_at_limit: budget_at_limit, budget_limit_href: share_at_limit ? '#skill-budget' : overview ~ '#budget-exhausted',
+            uncertain: last_key_rejected or budget_unavailable, fallback: skill.fallback, has_widgets: tools is not empty,
+            feedback: app.flashes('xdep_ai_skill_switch_' ~ skill.key)|first
+        } only %}
+        {% if last_key_rejected %}
+            <p class="xa-note warn xa-small">AITunnel отклонил ключ при <a href="{{ overview }}#provider-check-result">последней проверке</a> <time datetime="{{ provider_check.checked_at }}">{{ provider_check.checked_at|date('d.m.Y H:i T') }}</time>.</p>
+        {% endif %}
+        {% if budget_unavailable %}
+            <p class="xa-small xa-muted"><a href="#skill-budget">Данные бюджета временно недоступны</a>.</p>
+        {% endif %}
+        {% if global_budget.guests.state in ['stop', 'exhausted'] %}
+            <p class="xa-small xa-muted"><a href="{{ overview }}#budget-guests-status">{{ global_budget.guests.state == 'stop' ? 'Пауза ответов гостям по дневному бюджету' : 'Дневной бюджет гостей исчерпан' }}</a>.</p>
+        {% endif %}
+    </section>
+
+    <section class="xa-card" aria-labelledby="skill-spend">
+        <h2 id="skill-spend">Расход навыка</h2>
+        {% if spend is null %}
+            <p class="xa-note warn xa-small">Списания навыка временно недоступны.</p>
+        {% elseif not spend.month.calls %}
+            <p class="xa-muted">За 30 дней нет допущенных вызовов.</p>
+        {% else %}
+            <p class="xa-muted xa-small">Списания по журналу для всех моделей навыка, включая проверки и эталонные прогоны.</p>
+            <dl class="xa-skill-spend">
+                {% for period, title in {today: 'Сегодня', week: 'За 7 дней', month: 'За 30 дней'} %}
+                    <div>
+                        <dt>{{ title }}</dt>
+                        {% set cost = spend[period].cost_micro_rub %}
+                        <dd>{{ cost|xdep_ai_rub(cost < 10000) }}</dd>
+                    </div>
+                {% endfor %}
+                <div>
+                    <dt>Вызовов за 30 дней</dt>
+                    <dd>{{ spend.month.calls }}</dd>
+                </div>
+            </dl>
+            {% if spend.month.pending %}
+                <p class="xa-muted xa-small">Без итоговой стоимости за 30 дней <strong>{{ spend.month.pending }}</strong>.
+                    {% if spend_awaiting_cost > 0 %}<a href="{{ path('xdep_ai_admin_overview') }}#budget-reconciliation">Перейти к сверке</a>.{% endif %}
+                </p>
+            {% endif %}
+        {% endif %}
+        <p class="xa-small"><a class="xa-skill-spend-link" href="{{ path('xdep_ai_admin_journal', spend_query) }}">Вызовы навыка за 30 дней в журнале</a></p>
+    </section>
+</div>
+
+<section class="xa-card" id="skill-budget" aria-labelledby="skill-budget-title" tabindex="-1">
+    <h2 id="skill-budget-title">Бюджет навыка</h2>
+    {% set share = budget.settings.shares[skill.key] ?? null %}
+    {% if not budget_settings_known %}
+        <p class="xa-note warn xa-small">Пределы временно недоступны. Обновите страницу позже.</p>
+    {% elseif not budget.is_set %}
+        <p class="xa-note warn xa-small"><strong>Общий бюджет не задан.</strong> Для ответов с вызовом модели нужен общий предел хотя бы на один период.</p>
+        <p class="xa-small"><a class="xa-skill-budget-link" href="{{ overview }}#budget-form">Задать общий бюджет</a></p>
+    {% else %}
+        {% if share is null %}
+            <p><strong>Доля не задана.</strong> Вызовы навыка расходуют <a href="{{ overview }}#budget">общий бюджет</a>.</p>
+        {% else %}
+            <p>Предел навыка — <strong>{{ share }} %</strong> от каждого заданного общего предела. Вызовы навыка одновременно расходуют <a href="{{ overview }}#budget">общий бюджет</a>.</p>
+        {% endif %}
+        {% if global_budget.guests.limit is not null %}
+            <p class="xa-muted xa-small">Для гостевых вызовов также действует <a href="{{ overview }}#budget-guests-status">дневной предел гостей</a>.</p>
+        {% endif %}
+        <p class="xa-small"><a class="xa-skill-budget-link" href="{{ path('xdep_ai_admin_overview', {edit_share: skill.key, _fragment: 'share_' ~ skill.key}) }}">{{ share is null ? 'Задать долю' : 'Изменить долю' }}</a></p>
+
+        {% if budget.stopped %}
+            <p class="xa-note error xa-small"><strong>Пауза по доле бюджета.</strong> Один из вызовов не поместился в остаток. Новые вызовы заблокированы до <time datetime="{{ budget.stopped_until|date('c') }}">{{ budget.stopped_until|date('d.m.Y H:i T') }}</time>. Сохранение бюджета может снять паузу раньше. Следующий вызов проверится по сохранённым пределам.</p>
+        {% elseif budget.rows|filter(row => row.state == 'exhausted') %}
+            <p class="xa-note warn xa-small"><strong>Достигнут предел доли.</strong> Остаток для новых вызовов с резервом равен нулю.</p>
+        {% endif %}
+        {% if not budget.usage_known %}
+            <p class="xa-note warn xa-small">Занятое и остатки временно недоступны.</p>
+        {% elseif share is not null and budget.rows[0].reserved is null %}
+            <p class="xa-note warn xa-small">Занятое включает резерв. Его разбивка временно недоступна.</p>
+        {% endif %}
+        {% if share is not null %}
+            {% include '@XDepAi/admin/_budget.html.twig' with {budget: budget} only %}
+            <p class="xa-muted xa-small">«Занято» включает списания и резерв для вызовов без итоговой стоимости. Резерв нового вызова должен поместиться в остаток каждого действующего предела. Неделя начинается в понедельник.</p>
+            {% if budget.rows|filter(row => row.state == 'warn') %}
+                <p class="xa-muted xa-small">Метка «близко к пределу» появляется от {{ budget.settings.warnPercent }} %. Оповещение о приближении относится к общему бюджету.</p>
+            {% endif %}
+        {% endif %}
+    {% endif %}
+</section>
+
+<section class="xa-card" id="skill-settings">
+    {% set settings_conflict = settings_feedback.conflict ?? false %}
+    {% set draft = settings_feedback.error is defined and not settings_conflict ? settings_feedback : null %}
+    {% set invalid_field = draft.field ?? null %}
+    {% set current_model_available = current.model in chat_models %}
+    {% set selected_model = draft.model ?? current.model %}
+    {% if selected_model not in chat_models %}
+        {% set selected_model = '' %}
+    {% endif %}
+    <header class="xa-section-header">
+        <h2 id="skill-settings-title">Настройки навыка
+            <span class="xa-muted xa-small xa-skill-version">{% if current.version == 0 %}Действует версия 0 из конфигурации проекта{% else %}Действует версия {{ current.version }}{% endif %}</span>
+        </h2>
+        <p class="xa-small">Промпт, модель, лимиты и защита сохраняются одной версией. <a href="#reason">К сохранению</a></p>
+    </header>
+    {% if settings_feedback.version is defined %}
+        <p class="xa-flash ok" id="skill-settings-saved" role="status" tabindex="-1" autofocus>
+            Сохранена версия {{ settings_feedback.version }}.
+            {% if settings_feedback.version == current.version %}Промпт и чат-модель применятся со следующего сообщения, в том числе в открытом диалоге.
+            {% else %}Сейчас действует версия {{ current.version }}.{% endif %}
+            <a href="{{ path('xdep_ai_admin_journal', {skill: skill.key, outcome: 'attempted', caller: 'users', role: 'chat', settings_version: settings_feedback.version}) }}">Чат-вызовы этой версии в журнале</a>.
+        </p>
+    {% elseif settings_feedback.error is defined %}
+        <p class="xa-flash error" id="skill-settings-error" role="alert" tabindex="-1" autofocus>
+            {{ settings_feedback.error }}
+            {% if invalid_field %}<a href="#{{ invalid_field }}">К полю</a>.{% endif %}
+        </p>
+        {% if settings_conflict %}
+            <details class="xa-skill-settings-draft">
+                <summary>Ваш черновик для сверки</summary>
+                <p class="xa-muted xa-small">Ниже показаны значения из отправленной формы. Перенесите нужные правки в действующую версию вручную.</p>
+                {% if settings_feedback.prompt != current.prompt %}
+                    <label for="skill-draft-prompt">Промпт из черновика</label>
+                    <textarea readonly id="skill-draft-prompt" rows="8">
+{{ settings_feedback.prompt }}</textarea>
+                {% endif %}
+                <dl class="xa-small">
+                    {% if settings_feedback.model != current.model %}<dt>Чат-модель из черновика</dt><dd>{{ settings_feedback.model }}</dd>{% endif %}
+                    {% if settings_feedback.max_tokens != current.maxTokens %}<dt>Потолок ответа из черновика</dt><dd>{{ settings_feedback.max_tokens }}</dd>{% endif %}
+                    {% for key, value in settings_feedback.limits %}
+                        {% if value != current.limits.toArray[key] %}<dt>{{ limit_titles[key] }}</dt><dd>{{ value }}</dd>{% endif %}
+                    {% endfor %}
+                    {% for key, value in settings_feedback.protection %}
+                        {% if value != current.protection.toArray[key] %}<dt>{{ protection_titles[key] }}</dt><dd>{{ protection_actions[value] ?? value }}</dd>{% endif %}
+                    {% endfor %}
+                    {% if settings_feedback.reason %}<dt>Причина из черновика</dt><dd>{{ settings_feedback.reason }}</dd>{% endif %}
+                </dl>
+            </details>
+        {% else %}<p class="xa-muted xa-small">В полях ваш черновик. Настройки применяются после сохранения новой версии.</p>{% endif %}
+    {% endif %}
+    <form method="post" action="{{ path('xdep_ai_admin_skill_save', {key: skill.key}) }}" aria-labelledby="skill-settings-title"{% if settings_feedback.error is defined %} aria-describedby="skill-settings-error"{% endif %}>
+        <input type="hidden" name="_token" value="{{ csrf_token('xdep_ai_admin') }}">
+        <input type="hidden" name="revision" value="{{ draft.revision ?? settings_revision }}">
+        <fieldset class="xa-skill-section xa-skill-prompt-settings">
+            <legend>Промпт и модель</legend>
+            <div class="xa-skill-prompt-layout">
+                <div>
+                    <label for="prompt">Системный промпт</label>
+                    <p class="xa-muted xa-small" id="skill-prompt-hint">Задаёт задачу, тон и формат ответа чат-модели. До {{ prompt_limit|number_format(0, ',', ' ') }} символов.{% if skill.grounding %} Модуль дополняет его <a href="#skill-knowledge">правилами ответа по источникам</a>.{% endif %}</p>
+                    <textarea id="prompt" name="prompt" rows="13" aria-describedby="skill-prompt-hint{% if invalid_field == 'prompt' %} skill-settings-error{% endif %}"{% if invalid_field == 'prompt' %} aria-invalid="true"{% endif %} required>
+{{ draft.prompt ?? current.prompt }}</textarea>
+                </div>
+                <div class="xa-fields xa-skill-models">
+                    <div>
+                        <label for="model">Чат-модель</label>
+                        <select id="model" name="model" aria-describedby="skill-model-hint{% if not current_model_available %} skill-model-warning{% endif %}{% if invalid_field == 'model' %} skill-settings-error{% endif %}"{% if invalid_field == 'model' %} aria-invalid="true"{% endif %} required>
+                            {% if selected_model is same as('') %}<option value="" selected>{{ chat_models ? 'Выберите модель' : 'Нет доступных чат-моделей' }}</option>{% endif %}
+                            {% for id in chat_models %}
+                                {% set title = model_catalogue[id].title %}
+                                <option value="{{ id }}" {{ id == selected_model ? 'selected' }}>{{ title == id or chat_models|length == 1 ? title : title ~ ' · ' ~ id }}</option>
+                            {% endfor %}
+                        </select>
+                        <p class="xa-muted xa-small" id="skill-model-hint">{% if current_model_available %}В действующей версии <code>{{ current.model }}</code>. {% endif %}Доступные модели и цены для резерва — <a href="{{ overview }}#overview-model-catalog">в каталоге проекта</a>.</p>
+                        {% if invalid_field == 'model' and draft.model %}<p class="xa-muted xa-small">В черновике выбрана <code>{{ draft.model }}</code>.</p>{% endif %}
+                        {% if not current_model_available %}
+                            <p class="xa-small xa-note warn" id="skill-model-warning">Модель <code>{{ current.model }}</code> отсутствует в каталоге для чата. {{ chat_models ? 'Выберите доступную модель и сохраните настройки.' : 'Добавьте чат-модель в конфигурацию проекта.' }}</p>
+                        {% endif %}
+                    </div>
+                    <div>
+                        <label for="max_tokens">Потолок ответа, токенов</label>
+                        <input type="text" inputmode="numeric" pattern="[0-9]+(?:[eE](?:\+|-)?[0-9]+)?" title="Целое число от 1 до {{ max_tokens_limit }}" id="max_tokens" name="max_tokens" value="{{ draft.max_tokens ?? current.maxTokens }}" aria-describedby="skill-max-tokens-hint{% if invalid_field == 'max_tokens' %} skill-settings-error{% endif %}"{% if invalid_field == 'max_tokens' %} aria-invalid="true"{% endif %} required>
+                        <p class="xa-muted xa-small" id="skill-max-tokens-hint">От 1 до {{ max_tokens_limit }}. Ограничивает длину ответа и учитывается при расчёте резерва.</p>
+                    </div>
+                </div>
+            </div>
+        </fieldset>
+
+        <fieldset class="xa-skill-section xa-skill-limits" id="skill-limits" tabindex="-1" aria-describedby="skill-limit-hint">
+            <legend>Лимиты</legend>
+            <p class="xa-muted xa-small" id="skill-limit-hint">Значение 0 снимает ограничение навыка. Для окна истории 0 означает всю доступную переписку.</p>
+            <p class="xa-muted xa-small" id="skill-limit-money-format">Суммы вводятся с точностью до копейки, через запятую или точку. До {{ limit_max.person_rub_day|number_format(0, ',', ' ') }} ₽ в день и до {{ limit_max.person_rub_turn|number_format(0, ',', ' ') }} ₽ на ход.</p>
+            {% set limit_groups = {
+                'Диалог': limit_titles|filter((title, key) => not (key starts with 'person_' or key starts with 'guest_')),
+                'Клиенты': limit_titles|filter((title, key) => key starts with 'person_'),
+                'Гости': limit_titles|filter((title, key) => key starts with 'guest_'),
+            } %}
+            {% set limit_labels = {
+                dialog_turns: 'Сообщений пользователя в диалоге', history_messages: 'Окно истории, реплик',
+                turns_hour: 'Ходов за последние 60 минут', turns_day: 'Ходов за календарный день',
+                rub_day: 'Дневной порог, ₽', rub_turn: 'Предел на один ход, ₽',
+            } %}
+            <div class="xa-skill-limit-groups">
+                {% for group, titles in limit_groups %}
+                    <fieldset class="xa-skill-limit-group">
+                        <legend>{{ group }}</legend>
+                        <div class="xa-fields">
+                            {% for key, title in titles %}
+                                {% set money = '_rub_' in key %}
+                                {% set label_key = key starts with 'person_' ? key|slice(7) : (key starts with 'guest_' ? key|slice(6) : key) %}
+                                {% set field_id = 'limit_' ~ key %}
+                                {% set entered = draft.limits[key] ?? current.limits.toArray[key] %}
+                                <div>
+                                    <label for="{{ field_id }}">{{ limit_labels[label_key] ?? title }}</label>
+                                    <input type="text" inputmode="{{ money ? 'decimal' : 'numeric' }}"
+                                        id="{{ field_id }}" name="limits[{{ key }}]" value="{{ entered }}"
+                                        {% if money %}pattern="[0-9]+(?:[,.][0-9]{1,2})?|[,.][0-9]{1,2}" title="Сумма до {{ limit_max[key] }} ₽ с точностью до копейки"
+                                        {% else %}pattern="[0-9]+" title="Целое число от 0 до {{ limit_max[key] }}"{% endif %}
+                                        {% if money or invalid_field == field_id %}aria-describedby="{{ [money ? 'skill-limit-money-format' : null, invalid_field == field_id ? field_id ~ '-error' : null]|filter(v => v)|join(' ') }}"{% endif %}
+                                        {% if invalid_field == field_id %}aria-invalid="true"{% endif %} required>
+                                    {% if invalid_field == field_id %}<p class="xa-skill-limit-error xa-small" id="{{ field_id }}-error">{{ draft.error }}</p>{% endif %}
+                                </div>
+                            {% endfor %}
+                        </div>
+                    </fieldset>
+                {% endfor %}
+            </div>
+            <details class="xa-skill-help xa-small">
+                <summary>Что считается и что увидит собеседник</summary>
+                <p><strong>Диалог.</strong> При превышении длины сообщения человек получит просьбу сократить его. При заполненном диалоге ему предложат начать новый. Окно истории задаёт число прошлых реплик обеих сторон для модели, поиска и классификатора. Текущее сообщение добавляется отдельно.</p>
+                <p><strong>Ходы.</strong> Одно сообщение с допущенным вызовом модели считается одним ходом, включая проверку и повторы. Скользящий час проверяется перед суточным порогом. Дневной счётчик сбрасывается в полночь по времени проекта. Новый диалог сохраняет личные счётчики навыка.</p>
+                <p><strong>Расход.</strong> Дневной порог проверяет списания и резервы предыдущих ходов. Начатый ход может превысить этот порог. Сверка расходов может высвободить резерв до полуночи. Предел на один ход учитывает его занятое и резерв очередного вызова.</p>
+                <p><strong>Применение.</strong> Правила диалога берутся при начале хода, личные пороги — перед каждым вызовом. Правки применяются к открытым диалогам и накопленным счётчикам. Версия в журнале относится к началу хода.</p>
+                <p><strong>Собеседники.</strong> {{ xdep_ai_guest_limit_note|default('Личный лимит гостя учитывается по метке, которую назначает проект.') }} При исчерпании дневного лимита клиенту предлагается способ связи, настроенный проектом. Гость получает сообщение о дневном ограничении.</p>
+                <p>Общий бюджет, долю навыка и <a href="{{ overview }}#budget-guests-status">дневной предел для всех гостей</a> можно проверить в бюджете.</p>
+                <nav class="xa-section-nav xa-small" aria-label="Журнал отказов по каждому лимиту">
+                    {% for code, label in {
+                        message_too_long: 'Длина сообщения', dialog_too_long: 'Длина диалога', limit_hour: 'Час',
+                        limit_day: 'Число ходов за день', limit_spend: 'Дневной расход', limit_turn: 'Предел хода',
+                    } %}
+                        <a href="{{ path('xdep_ai_admin_journal', {skill: skill.key, caller: 'users', reason: code, outcome: 'refused'}) }}">{{ label }}</a>
+                    {% endfor %}
+                </nav>
+            </details>
+            <p class="xa-small"><a class="xa-skill-budget-link" href="{{ path('xdep_ai_admin_journal', {skill: skill.key, caller: 'users', outcome: 'refused'}) }}">Отказы этого навыка в журнале</a></p>
+        </fieldset>
+
+        {% include '@XDepAi/admin/_skill_protection.html.twig' with {
+            skill: skill, classifier: classifier, models: model_catalogue, current: current.protection,
+            actions: protection_actions, titles: protection_titles, ranges: protection_ranges, draft: draft,
+            invalid: invalid_field, overview: overview, checks: protection_checks, check_query: protection_check_query,
+        } only %}
+        <div class="xa-row">
+            <div class="grow">
+                <label for="reason">Зачем меняем</label>
+                <input type="text" id="reason" name="reason" maxlength="400" value="{{ draft.reason ?? '' }}"{% if invalid_field == 'reason' %} aria-invalid="true" aria-describedby="skill-settings-error"{% endif %} required>
+            </div>
+            <button type="submit" id="skill-settings-save">Сохранить новой версией</button>
+        </div>
+        <p class="xa-muted xa-small">Прежние версии не стираются. В каждой строке журнала записано, с какой версией сделан вызов.</p>
+    </form>
+</section>
+
+{% if skill.grounding %}
+<section class="xa-card" id="skill-knowledge" aria-labelledby="skill-knowledge-title">
+    <h2 id="skill-knowledge-title">Правила ответа</h2>
+    <dl class="xa-skill-knowledge-summary">
+        <dt>Источники</dt>
+        <dd>
+            {% for key in skill.grounding %}
+                {% set section = menu.sections|filter(item => key in item.groundingProviders)|first %}
+                {% if section %}<a href="{{ path(section.route) }}">{{ section.label }}</a>{% else %}<code>{{ key }}</code>{% endif %}{{ not loop.last ? ', ' }}
+            {% endfor %}
+        </dd>
+        <dt>Как отвечает навык</dt>
+        <dd>Отвечает по найденным сведениям, в том числе на часть вопроса. При необходимости уточняет запрос{% if answer_rules_with_tools %} или вызывает <a href="#skill-tools">доступный инструмент</a>{% endif %}.</dd>
+        <dt>Помощь специалиста</dt>
+        <dd>Если источники{% if answer_rules_with_tools %} и инструменты{% endif %} не дали ответа, сведения противоречат друг другу, поиск не сработал или человек просит специалиста, чат показывает сообщение «{{ skill.handoff }}»</dd>
+    </dl>
+    <details class="xa-skill-rule-disclosure">
+        <summary>Текст правил для модели</summary>
+        <p class="xa-muted xa-small">Модуль добавляет эти правила к промпту автоматически. По служебной строке и номерам источников он проверяет формат ответа перед показом.</p>
+        <div id="skill-effective-answer-rules" class="xa-pre">{{ answer_rules }}</div>
+    </details>
+</section>
+{% endif %}
+
+{% if tools %}
+    {% include '@XDepAi/admin/_skill_tools.html.twig' with {tools: tools, skill: skill, skill_state: state, ai_state: ai_state, feedback: tool_feedback} only %}
+{% endif %}
+
+{% include '@XDepAi/admin/_skill_versions.html.twig' with {
+    history: version_history, current: current, skill: skill, limit_titles: limit_titles,
+    protection_titles: protection_titles, protection_actions: protection_actions
+} only %}
+{% endblock %}

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="vendor/autoload.php"
+         cacheDirectory=".phpunit.cache"
+         colors="true"
+         failOnWarning="true"
+         failOnDeprecation="true"
+         failOnSkipped="true"
+         defaultTestSuite="module">
+    <testsuites>
+        <testsuite name="module">
+            <directory>tests</directory>
+            <exclude>tests/MySql</exclude>
+        </testsuite>
+        <!-- Настоящая MySQL: адрес в XDEP_TEST_MYSQL_URL, запуск make test-mysql. -->
+        <testsuite name="mysql">
+            <directory>tests/MySql</directory>
+        </testsuite>
+    </testsuites>
+    <source ignoreIndirectDeprecations="true">
+        <include>
+            <directory>src</directory>
+        </include>
+    </source>
+</phpunit>

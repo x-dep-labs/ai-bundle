@@ -1,0 +1,53 @@
+{% macro price(value) %}
+    {%- if value > 0 and value < 0.000001 -%}
+        &lt;0,000001
+    {%- elseif value > 0 and value < 0.01 -%}
+        {{ value|number_format(6, ',', '')|trim('0', 'right') }}
+    {%- else -%}
+        {{ value|number_format(2, ',', ' ') }}
+    {%- endif -%}
+{% endmacro %}
+{% set roles = {chat: 'Ответы', classifier: 'Классификация', image: 'Изображения'} %}
+{% set reasoning = {none: 'Выключены', minimal: 'Минимальные', low: 'Низкие', medium: 'Средние', high: 'Высокие'} %}
+
+<details class="xa-overview-disclosure xa-overview-model-catalog">
+    <summary>Проверенные модели</summary>
+    <div id="overview-model-catalog" tabindex="-1">
+        {% if models is empty %}
+            <p class="xa-small xa-muted">Каталог пуст. Добавьте модели и их роли в конфигурацию проекта, чтобы шлюз мог к ним обращаться.</p>
+        {% else %}
+            <p class="xa-muted xa-small">Цены из конфигурации используются для расчёта резерва. Название модели ведёт к её вызовам за 30 дней в журнале.</p>
+            <div class="xa-scroll xa-records-scroll" tabindex="0" role="region" aria-label="Проверенные модели">
+                <table class="xa-records" role="table">
+                    <thead role="rowgroup"><tr role="row">
+                        <th scope="col" role="columnheader">Модель</th>
+                        <th scope="col" role="columnheader">Роли</th>
+                        <th scope="col" role="columnheader">Рассуждения</th>
+                        <th scope="col" role="columnheader" class="num">Вход, ₽ за млн токенов</th>
+                        <th scope="col" role="columnheader" class="num">Выход, ₽ за млн токенов</th>
+                    </tr></thead>
+                    <tbody role="rowgroup">
+                    {% for id, model in models %}
+                        <tr role="row">
+                            <th scope="row" role="rowheader" class="xa-record-wide">
+                                <a href="{{ path('xdep_ai_admin_journal', model_query|merge({model: id})) }}">{{ model.title }}</a>
+                                {% if model.title != id %}<code class="xa-muted xa-small xa-overview-skill-key">{{ id }}</code>{% endif %}
+                            </th>
+                            <td role="cell">
+                                <span class="xa-record-label" aria-hidden="true" hidden>Роли</span>
+                                {{ model.roles ? model.roles|map(role => roles[role] ?? role)|join(', ') : 'Роли не заданы' }}
+                            </td>
+                            <td role="cell">
+                                <span class="xa-record-label" aria-hidden="true" hidden>Рассуждения</span>
+                                {{ model.reasoning is null ? 'По настройкам провайдера' : reasoning[model.reasoning] ?? model.reasoning }}
+                            </td>
+                            <td class="num" role="cell"><span class="xa-record-label" aria-hidden="true" hidden>Вход, ₽ за млн токенов</span>{{ _self.price(model.input_price) }}</td>
+                            <td class="num" role="cell"><span class="xa-record-label" aria-hidden="true" hidden>Выход, ₽ за млн токенов</span>{{ _self.price(model.output_price) }}</td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endif %}
+    </div>
+</details>

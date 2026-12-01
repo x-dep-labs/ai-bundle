@@ -1,0 +1,101 @@
+# QA-гейт. Каждый шаг — цель Makefile: локально запускается то же самое (make qa, make test-mysql, make smoke).
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  qa:
+    name: Стиль, PHPStan, зависимости, архив
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.4'
+          coverage: none
+          tools: composer:v2
+      - run: make install tools
+      - run: make validate cs stan deps archive
+
+  tests:
+    name: Тесты PHP ${{ matrix.php }}, ${{ matrix.deps }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { php: '8.4', deps: lowest }
+          - { php: '8.4', deps: highest }
+          - { php: '8.5', deps: highest }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+          tools: composer:v2
+      - if: matrix.deps == 'highest'
+        run: make install test
+      - if: matrix.deps == 'lowest'
+        run: make test-lowest SYMFONY=7.4
+
+  mysql:
+    name: Группа mysql на MySQL ${{ matrix.mysql }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        mysql: ['8.0', '8.4']
+    services:
+      mysql:
+        image: mysql:${{ matrix.mysql }}
+        env:
+          MYSQL_ROOT_PASSWORD: ci
+          MYSQL_DATABASE: xdep_test
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -pci"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.4'
+          coverage: none
+          tools: composer:v2
+          extensions: pdo_mysql, pcntl
+      - run: make install test-mysql
+        env:
+          XDEP_TEST_MYSQL_URL: mysql://root:ci@127.0.0.1:3306/xdep_test
+
+  smoke:
+    name: Установка в чистый проект, Symfony ${{ matrix.symfony }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        symfony: ['7.4', '8.1']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: make smoke SYMFONY=${{ matrix.symfony }}
+        env:
+          AI_BUNDLE_FROM: packagist

@@ -1,0 +1,68 @@
+{# Ждёт calls, skills, heading и journal_query для ссылки на ход. #}
+<div class="xa-scroll xa-calls-list xa-records-scroll" role="region" aria-labelledby="{{ heading }}" tabindex="0">
+<table class="xa-calls-table xa-records" role="table">
+    <thead role="rowgroup">
+    <tr role="row">
+        <th scope="col" role="columnheader">Когда</th>
+        <th scope="col" role="columnheader">Исход</th>
+        <th scope="col" role="columnheader" class="num">Стоимость</th>
+        <th scope="col" role="columnheader">Навык</th>
+        <th scope="col" role="columnheader">Модель</th>
+        <th scope="col" role="columnheader" class="num">Токены</th>
+        <th scope="col" role="columnheader" class="num">Время</th>
+        <th scope="col" role="columnheader" class="num">Версия настроек</th>
+    </tr>
+    </thead>
+    <tbody role="rowgroup">
+    {% for call in calls %}
+        <tr role="row">
+            <th scope="row" role="rowheader" class="xa-record-wide">
+                <time class="xa-call-time" datetime="{{ call.createdAt|date('c') }}">{{ call.createdAt|date('d.m H:i:s') }}</time>
+                <span class="xa-call-turn-link"><a class="xa-small" href="{{ path('xdep_ai_admin_turn', journal_query|merge({turnId: call.turnId})) }}">Разбор хода</a></span>
+            </th>
+            <td role="cell">
+                <span class="xa-record-label" aria-hidden="true" hidden>Исход</span>
+                <span class="xa-badge {{ call.outcome == 'ok' ? 'on' : (call.outcome in ['cancelled', 'started'] ? 'wait' : 'off') }}">{{ call.outcome|xdep_ai_label }}</span>
+                {% if call.reason %}<div class="xa-small">{{ call.reason|xdep_ai_label }}</div>{% endif %}
+                {% if call.verdict and call.verdict != 'ok' %}<div><span class="xa-badge {{ call.enforced ? 'off' : 'wait' }}">{{ call.verdict|xdep_ai_label }}</span> <span class="xa-muted xa-small">{{ call.enforced ? 'режим применения' : 'наблюдение' }}</span></div>{% endif %}
+                {% if call.outcome == 'ok' and call.finishReason and call.finishReason not in ['stop', 'tool_calls'] %}<div class="xa-small">{{ call.finishReason|xdep_ai_label }}</div>{% endif %}
+            </td>
+            <td role="cell" class="num">
+                <span class="xa-record-label" aria-hidden="true" hidden>Стоимость</span>
+                {% include '@XDepAi/admin/_call_billing.html.twig' with {call: call} only %}
+            </td>
+            <td role="cell">
+                <span class="xa-record-label" aria-hidden="true" hidden>Навык</span>
+                {{ skills[call.skill].title ?? 'Архивный навык' }}
+                <div class="xa-muted xa-small">
+                    {{ call.role|xdep_ai_label }} · {{ call.caller|xdep_ai_label }}{% if call.attempt > 1 %} · попытка {{ call.attempt }}{% endif %}
+                </div>
+            </td>
+            <td role="cell">
+                <span class="xa-record-label" aria-hidden="true" hidden>Модель</span>
+                <code>{{ call.model }}</code>
+                {% if call.modelUsed and call.modelUsed != call.model %}<div class="xa-small">В ответе <code>{{ call.modelUsed }}</code></div>{% endif %}
+                {% if call.provider %}<div class="xa-muted xa-small">{{ call.provider }}</div>{% endif %}
+            </td>
+            <td role="cell" class="num">
+                <span class="xa-record-label" aria-hidden="true" hidden>Токены</span>
+                <span class="xa-muted xa-small">Вход</span> {{ call.promptTokens }}
+                {% if call.cachedTokens %}<br><span class="xa-muted xa-small">Кэш</span> {{ call.cachedTokens }}{% endif %}
+                <br><span class="xa-muted xa-small">Выход</span> {{ call.completionTokens }}
+                {% if call.reasoningTokens %}<br><span class="xa-muted xa-small">Рассужд.</span> {{ call.reasoningTokens }}{% endif %}
+            </td>
+            <td role="cell" class="num">
+                <span class="xa-record-label" aria-hidden="true" hidden>Время</span>
+                <span class="xa-muted xa-small">Первое слово</span> {{ call.firstTokenMs|xdep_ai_seconds }}
+                <br><span class="xa-muted xa-small">Всего</span> {{ call.outcome == 'started' ? '—' : call.durationMs|xdep_ai_seconds }}
+            </td>
+            <td role="cell" class="num">
+                <span class="xa-record-label" aria-hidden="true" hidden>Версия настроек</span>{{ call.settingsVersion }}
+            </td>
+        </tr>
+    {% else %}
+        <tr role="row"><td colspan="8" class="xa-muted" role="cell">Вызовов нет.</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+</div>

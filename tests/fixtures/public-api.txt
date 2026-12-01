@@ -1,0 +1,43 @@
+# Публичный контракт x-dep/ai-bundle: типы, на которые опирается проект. Всё остальное внутреннее
+# и меняется без смены старшей цифры версии. Сигнатуры перечисленных типов — в contract.txt.
+# Принципы 5 и 6: docs/bundle-development.md.
+
+XDep\AiBundle\XDepAiBundle
+XDep\AiBundle\Admin\AdminSection
+XDep\AiBundle\Conversation\Conversation
+XDep\AiBundle\Conversation\ConversationStore
+XDep\AiBundle\Conversation\DoctrineConversationStore
+XDep\AiBundle\Conversation\InMemoryConversationStore
+XDep\AiBundle\Conversation\Message
+XDep\AiBundle\Conversation\Reply
+XDep\AiBundle\Grounding\Evidence
+XDep\AiBundle\Grounding\GroundingProvider
+XDep\AiBundle\Grounding\GroundingQuery
+XDep\AiBundle\Guard\Admission
+XDep\AiBundle\Guard\BudgetAlert
+XDep\AiBundle\Guard\Limits
+XDep\AiBundle\Guard\Masker
+XDep\AiBundle\Guard\Violations
+XDep\AiBundle\Journal\CallJournal
+XDep\AiBundle\Skill\EffectiveSettings
+XDep\AiBundle\Skill\Skill
+XDep\AiBundle\Skill\SkillRegistry
+XDep\AiBundle\Skill\SkillSettingsStore
+XDep\AiBundle\Tool\ArgumentWidgetTool
+XDep\AiBundle\Tool\AsAiTool
+XDep\AiBundle\Tool\FactAnswer
+XDep\AiBundle\Tool\PersonalCardFacts
+XDep\AiBundle\Tool\PersonalCardRepository
+XDep\AiBundle\Tool\SelectableWidgetTool
+XDep\AiBundle\Tool\Shown
+XDep\AiBundle\Tool\Toolbox
+XDep\AiBundle\Tool\Widget
+XDep\AiBundle\Tool\WidgetTool
+XDep\AiBundle\Turn\History
+XDep\AiBundle\Turn\SmallTalkCache
+XDep\AiBundle\Turn\Subject
+XDep\AiBundle\Turn\TurnFinished
+XDep\AiBundle\Turn\TurnListener
+XDep\AiBundle\Turn\TurnResult
+XDep\AiBundle\Turn\TurnRunner
+XDep\AiBundle\Test\ConversationStoreContractTestCase

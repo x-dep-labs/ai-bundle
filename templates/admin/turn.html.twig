@@ -1,0 +1,117 @@
+{% extends '@XDepAi/admin/layout.html.twig' %}
+
+{% block title %}Разбор хода · Настройки ИИ{% endblock %}
+
+{% block page_styles %}
+    .xa-turn-key { overflow-wrap: anywhere; }
+    .xa-turn-summary { max-inline-size: 74ch; row-gap: var(--space-2); }
+    .xa-turn-attempts { list-style: none; margin: 0; padding: 0; }
+    .xa-turn-attempts li { margin: 0; padding-block: var(--space-4); border-block-start: 1px solid var(--line); }
+    .xa-turn-attempts li:first-child { border: 0; }
+    .xa-turn-attempt-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3) var(--space-5); }
+    .xa-turn-attempt-body dl { margin: 0; }
+    .xa-turn-attempt-body dd, .xa-turn-diagnostics dd { overflow-wrap: anywhere; }
+    .xa-turn-attempt-body h3 { margin-block-end: var(--space-2); }
+    .xa-turn-attempt-body time { display: block; margin-block-start: var(--space-2); }
+    .xa-turn-diagnostics { margin-block-start: var(--space-3); max-inline-size: 80ch; border-block-start: 1px solid var(--line); }
+    .xa-turn-diagnostics summary { min-block-size: 2.75rem; padding-block: var(--space-2); }
+    .xa-turn-diagnostics[open] > summary { margin-block-end: var(--space-3); }
+    .xa-turn-diagnostics dl { row-gap: var(--space-2); }
+    .xa-turn-navigation a, .xa-turn-version-link { display: inline-flex; align-items: center; min-block-size: 1.5rem; }
+    .xa-turn-navigation { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); margin-block-end: var(--space-3); }
+    .xa-turn-calls { container-type: inline-size; }
+    @container (min-width: 43rem) {
+        .xa-turn-attempt-body { grid-template-columns: minmax(11rem, 1fr) minmax(20rem, 1.8fr); }
+    }
+    @media (pointer: coarse) { .xa-turn-navigation a, .xa-turn-version-link { min-block-size: 2.75rem; } }
+{% endblock %}
+
+{% block content %}
+<header class="xa-page-header">
+    <nav class="xa-turn-navigation" aria-label="Навигация разбора">
+        <a href="{{ path('xdep_ai_admin_journal', journal_query|merge({_fragment: 'journal-results'})) }}">К журналу вызовов</a>
+        {% block turn_navigation_extra %}{% endblock %}
+    </nav>
+    <h1>Разбор хода</h1>
+    <p class="xa-lead">Проверки, попытки обращения к провайдеру и отказы шлюза по одному сообщению.</p>
+</header>
+
+{% if calls is null %}
+    <p class="xa-note warn" role="status">Не удалось прочитать записи хода. Обновите страницу.</p>
+{% else %}
+    <section class="xa-card" aria-labelledby="turn-summary">
+        <h2 id="turn-summary">Сводка</h2>
+        <dl class="xa-turn-summary">
+            <dt>Идентификатор хода</dt><dd><code class="xa-turn-key">{{ turn_id }}</code></dd>
+            <dt>Попыток обращения</dt><dd>{{ summary.attempts }}</dd>
+            <dt>Отказов до вызова</dt><dd>{{ summary.refusals }}</dd>
+            <dt>Учтённая стоимость</dt><dd>{{ summary.cost|xdep_ai_rub(true) }}</dd>
+            {% if summary.open %}<dt>Открытых вызовов</dt><dd>{{ summary.open }}</dd>{% endif %}
+            {% if summary.pending %}<dt>Ожидают сверки</dt><dd>{{ summary.pending }}</dd>{% endif %}
+            {% if summary.open or summary.pending %}<dt>Дополнительно в резерве</dt><dd>{{ summary.reserve|xdep_ai_rub(true) }}</dd>{% endif %}
+            {% if summary.attempts > summary.open %}
+                <dt>Сумма длительностей вызовов</dt><dd>{{ summary.duration|xdep_ai_seconds }}</dd>
+            {% endif %}
+        </dl>
+        {% if summary.open or summary.pending %}<p class="xa-note warn xa-small">Стоимость хода может измениться после закрытия вызовов и сверки.</p>{% endif %}
+    </section>
+
+    <section class="xa-card xa-turn-calls" aria-labelledby="turn-calls">
+        <h2 id="turn-calls">Записи по порядку</h2>
+        <ol class="xa-turn-attempts" role="list">
+            {% for call in calls %}
+                {% set skill_known = skills[call.skill] is defined %}
+                {% set signal = call.verdict and call.verdict != 'ok' %}
+                {% set attempt_scores = scores[call.id] ?? [] %}
+                <li>
+                    <div class="xa-turn-attempt-body">
+                        <div>
+                            <h3>{{ call.role|xdep_ai_label|capitalize }}{% if call.outcome != 'refused' %} · попытка {{ call.attempt }}{% endif %}</h3>
+                            <span class="xa-badge {{ call.outcome == 'ok' ? 'on' : (call.outcome in ['cancelled', 'started'] ? 'wait' : 'off') }}">{{ call.outcome|xdep_ai_label }}</span>
+                            {% if call.reason %}<p class="xa-small">{{ call.reason|xdep_ai_label }}</p>{% endif %}
+                            {% if signal %}
+                                <p class="xa-small"><span class="xa-badge {{ call.enforced ? 'off' : 'wait' }}">{{ call.verdict|xdep_ai_label }}</span>
+                                    <span class="xa-muted">{{ call.enforced ? 'режим применения' : 'наблюдение' }}</span></p>
+                            {% endif %}
+                            <time class="xa-small xa-muted" datetime="{{ call.createdAt|date('c') }}">{{ call.createdAt|date('d.m.Y H:i:s T') }}</time>
+                        </div>
+                        <dl class="xa-turn-summary">
+                            <dt>Навык</dt><dd>{{ skill_known ? skills[call.skill].title : 'Архивный навык' }}</dd>
+                            <dt>Собеседник</dt><dd>{{ call.caller|xdep_ai_label }}{% if call.subject %} · <code class="xa-turn-key">{{ call.subject }}</code>{% endif %}</dd>
+                            <dt>Настройки</dt>
+                            <dd>
+                                {% if skill_known %}<a class="xa-turn-version-link" href="{{ path('xdep_ai_admin_skill', {key: call.skill, version: call.settingsVersion, _fragment: 'skill-version-detail'}) }}">Версия {{ call.settingsVersion }}</a>
+                                {% else %}Версия {{ call.settingsVersion }}{% endif %}
+                            </dd>
+                            {% if call.outcome != 'refused' %}
+                                <dt>Номер у провайдера</dt><dd>{% if call.requestId %}<code>{{ call.requestId }}</code>{% else %}<span class="xa-muted">В журнале отсутствует</span>{% endif %}</dd>
+                            {% endif %}
+                            <dt>Стоимость</dt><dd>{% include '@XDepAi/admin/_call_billing.html.twig' with {call: call} only %}</dd>
+                        </dl>
+                    </div>
+                    <details class="xa-turn-diagnostics">
+                        <summary>Параметры и диагностика</summary>
+                        <dl class="xa-small">
+                            <dt>Запрошенная модель</dt><dd><code>{{ call.model }}</code></dd>
+                            {% if call.modelUsed %}<dt>Модель в ответе</dt><dd><code>{{ call.modelUsed }}</code></dd>{% endif %}
+                            {% if call.provider %}<dt>Поставщик</dt><dd>{{ call.provider }}</dd>{% endif %}
+                            {% if call.httpStatus %}<dt>HTTP</dt><dd>{{ call.httpStatus }}</dd>{% endif %}
+                            {% if call.errorType %}<dt>Код ошибки</dt><dd><code>{{ call.errorType }}</code></dd>{% endif %}
+                            {% if call.finishReason %}<dt>Завершение</dt><dd>{{ call.finishReason|xdep_ai_label }}</dd>{% endif %}
+                            {% if call.outcome != 'refused' %}
+                                <dt>Входные токены</dt><dd>{{ call.promptTokens }}{% if call.cachedTokens %} · из кэша {{ call.cachedTokens }}{% endif %}</dd>
+                                <dt>Выходные токены</dt><dd>{{ call.completionTokens }}{% if call.reasoningTokens %} · рассуждение {{ call.reasoningTokens }}{% endif %}</dd>
+                                {% if call.firstTokenMs is not null %}<dt>До первого слова</dt><dd>{{ call.firstTokenMs|xdep_ai_seconds }}</dd>{% endif %}
+                                {% if call.outcome != 'started' %}<dt>Длительность</dt><dd>{{ call.durationMs|xdep_ai_seconds }}</dd>{% endif %}
+                            {% endif %}
+                            {% for key, label in {attack: 'Оценка попытки обхода', abuse: 'Оценка оскорбления', topic: 'Тема', off_topic: 'Оценка ухода от темы', route: 'Маршрут', route_confidence: 'Оценка маршрута', route_reason: 'Причина выбора маршрута', operator: 'Ответ на предложение связи'} %}
+                                {% if attempt_scores[key] is defined %}<dt>{{ label }}</dt><dd>{{ attempt_scores[key] }}</dd>{% endif %}
+                            {% endfor %}
+                        </dl>
+                    </details>
+                </li>
+            {% endfor %}
+        </ol>
+    </section>
+{% endif %}
+{% endblock %}

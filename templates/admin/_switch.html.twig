@@ -1,0 +1,79 @@
+{# Выключатели ответов получают состояние и ограничения. Инструмент использует только своё положение. #}
+{% set global = scope == 'ai' %}
+{% set answers = global or scope starts with 'skill:' %}
+{% set control = global ? 'ai-switch' : 'skill-switch' %}
+{% set constrained = (blockers ?? []) or (budget_at_limit ?? false) %}
+{% set error = feedback.error ?? null %}
+{% set target_already_set = answers and error and feedback.enabled == state.enabled %}
+{% if answers %}
+    <p><span class="xa-badge {{ not state.enabled ? 'off' : ((constrained or (uncertain ?? false)) ? 'wait' : 'on') }}">{{ status }}</span></p>
+    {% if state.at %}
+        <p class="xa-muted xa-small">{{ state.enabled ? 'Разрешил' : 'Остановил' }} {{ state.by }} · <time datetime="{{ state.at|date('c') }}">{{ state.at|date('d.m.Y H:i T') }}</time><br>{{ state.reason }}</p>
+    {% endif %}
+    {% if constrained %}
+        {% if not state.enabled %}<p class="xa-small">Ограничения после снятия ручной паузы</p>{% endif %}
+        <ul class="xa-small xa-switch-blockers">
+            {% for item in blockers %}<li><a href="{{ item.href }}">{{ item.text }}</a></li>{% endfor %}
+            {% if budget_at_limit %}<li><a href="{{ budget_limit_href|default('#budget-exhausted') }}">Посмотреть остаток бюджета</a></li>{% endif %}
+        </ul>
+    {% endif %}
+    {% if not global and not state.enabled %}<p class="xa-muted xa-small">Если запрос остановлен этой паузой, пользователь увидит <q>{{ fallback }}</q></p>{% endif %}
+    {% if feedback and (not error or target_already_set) %}
+        <p class="xa-flash ok" id="{{ control }}-feedback" role="status" tabindex="-1" autofocus>
+            {% if feedback.enabled != state.enabled %}
+                После сохранения состояние снова изменилось. Актуальный статус показан выше.
+            {% elseif target_already_set or not feedback.changed %}
+                {{ state.enabled ? 'Ручная пауза уже снята.' : (global ? 'Ответы уже остановлены вручную.' : 'Навык уже остановлен вручную.') }}
+            {% elseif state.enabled %}
+                Ручная пауза снята.{% if blockers %} {{ global ? 'Ответы пока приостановлены.' : 'Вызовы навыка пока приостановлены.' }}{% elseif budget_at_limit %} {{ global ? 'Общий предел бюджета достигнут.' : 'Достигнут предел бюджета.' }}{% elseif uncertain ?? false %} Причина для проверки указана выше.{% endif %}
+            {% else %}
+                {{ global ? 'Остановлено. Новые вызовы моделей запрещены для всех навыков.' : 'Выключено. Новые вызовы этого навыка запрещены.' }}
+            {% endif %}
+        </p>
+    {% endif %}
+{% else %}
+    <p>
+        {% if state.enabled %}<span class="xa-badge on">Включён</span>{% else %}<span class="xa-badge off">Выключен</span>{% endif %}
+        {% if state.at %}
+            <span class="xa-muted xa-small">— {{ state.by }}, {{ state.at|date('d.m.Y H:i') }}: «{{ state.reason }}»</span>
+        {% endif %}
+    </p>
+{% endif %}
+{% set reason_error = error and not target_already_set %}
+<details class="xa-switch"{% if reason_error %} open{% endif %}>
+    <summary{% if answers %} id="{{ control }}-action"{% endif %}>
+        {% if global %}{{ state.enabled ? 'Остановить ответы ИИ вручную…' : 'Разрешить ответы ИИ…' }}
+        {% elseif answers %}{{ state.enabled ? 'Остановить этот навык…' : 'Снять паузу навыка…' }}
+        {% else %}Изменить состояние{% endif %}
+    </summary>
+    {% if reason_error %}<p class="xa-flash error" id="{{ control }}-feedback" role="alert" tabindex="-1" autofocus>{{ error }}</p>{% endif %}
+    {% if answers %}
+        <p id="{{ control }}-effect" class="xa-muted xa-small">
+            {% if state.enabled %}
+                {% if constrained %}Ручная пауза продолжит действовать после устранения причин выше. {% endif %}
+                {% if global %}
+                    Новые запросы к моделям остановятся для всех навыков. Если для ответа нужна модель, пользователь получит резервное сообщение. Уже запущенный вызов может завершиться. Данные в виджетах станут недоступны.
+                {% else %}
+                    Новые запросы к моделям остановятся для этого навыка. Уже запущенный вызов может завершиться.
+                    {% if has_widgets %}При повторной загрузке виджетов навыка данные будут недоступны. {% endif %}
+                    Если запрос остановлен этой паузой, пользователь увидит <q>{{ fallback }}</q>
+                {% endif %}
+            {% else %}
+                {{ global ? 'Ручная пауза будет снята. Бюджет и настройки отдельных навыков продолжат действовать.' : 'Ручная пауза этого навыка будет снята. Общий переключатель и пределы бюджета продолжат действовать.' }}
+            {% endif %}
+        </p>
+    {% endif %}
+    <form method="post" action="{{ path('xdep_ai_admin_switch') }}"{% if answers %} aria-labelledby="{{ control }}-action" aria-describedby="{{ control }}-effect"{% endif %}>
+        <input type="hidden" name="_token" value="{{ csrf_token('xdep_ai_admin') }}">
+        <input type="hidden" name="scope" value="{{ scope }}">
+        {% if back|default('') %}<input type="hidden" name="back" value="{{ back }}">{% endif %}
+        <input type="hidden" name="enabled" value="{{ state.enabled ? 0 : 1 }}">
+        <div class="xa-row">
+            <div class="grow">
+                <label for="reason-{{ scope }}">Причина {{ state.enabled ? 'выключения' : 'включения' }}{% if answers %} (обязательно){% endif %}</label>
+                <input type="text" id="reason-{{ scope }}" name="reason" maxlength="500"{% if reason_error %} value="{{ feedback.reason }}" aria-invalid="true" aria-describedby="{{ control }}-feedback"{% endif %} required>
+            </div>
+            <button type="submit" class="{{ state.enabled ? 'danger' : '' }}">{{ state.enabled ? 'Выключить' : 'Включить' }} {{ what }}</button>
+        </div>
+    </form>
+</details>

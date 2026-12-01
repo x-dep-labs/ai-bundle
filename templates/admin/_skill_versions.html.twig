@@ -1,0 +1,114 @@
+{% macro values(titles, values, previous, comparing, labels = {}) %}
+    <dl class="xa-version-values">
+        {% for key, title in titles %}
+            {% set value = values[key] ?? null %}
+            {% set earlier = previous[key] ?? null %}
+            <dt>{{ title }}</dt>
+            <dd>
+                {{ value is null ? 'Бралось из конфигурации' : (labels[value ~ ''] ?? value) }}
+                {% if comparing and value != earlier %}
+                    <span class="xa-small xa-muted xa-version-earlier">Ранее {{ earlier is null ? 'из конфигурации' : (labels[earlier ~ ''] ?? earlier) }}</span>
+                {% endif %}
+            </dd>
+        {% endfor %}
+    </dl>
+{% endmacro %}
+
+{% set history_query = {key: skill.key, versions_through: history.through} %}
+{% if history.page > 1 %}{% set history_query = history_query|merge({versions_page: history.page}) %}{% endif %}
+{% set journal_query = {skill: skill.key} %}
+<section class="xa-card" id="skill-versions" aria-labelledby="skill-versions-title">
+    <h2 id="skill-versions-title" tabindex="-1">Версии настроек</h2>
+    {% if current.version == 0 %}
+        <p>Действует конфигурация проекта. В журнале этим вызовам соответствует <a href="{{ path('xdep_ai_admin_journal', journal_query|merge({settings_version: 0})) }}">версия 0</a>.</p>
+    {% else %}
+        <p>Действует <a href="{{ path('xdep_ai_admin_skill', history_query|merge({version: current.version, _fragment: 'skill-version-detail'})) }}">версия {{ current.version }}</a>.</p>
+    {% endif %}
+    {% for error in history.errors %}<p class="xa-note warn" role="status">{{ error }}</p>{% endfor %}
+    {% if history.rows is null %}
+        <p class="xa-note warn" role="status">Историю не удалось загрузить. Обновите страницу.</p>
+    {% elseif history.rows is empty %}
+        <p class="xa-note">{{ current.version > 0 ? 'На этой странице версий нет.' : 'Сохранённых версий пока нет.' }}</p>
+    {% else %}
+        <div class="xa-scroll xa-records-scroll" role="region" aria-labelledby="skill-versions-title">
+            <table class="xa-records" role="table">
+                <thead role="rowgroup"><tr role="row">
+                    <th scope="col" role="columnheader">Версия</th>
+                    <th scope="col" role="columnheader">Когда</th>
+                    <th scope="col" role="columnheader">Автор</th>
+                    <th scope="col" role="columnheader">Чат-модель</th>
+                    <th scope="col" role="columnheader">Действия</th>
+                </tr></thead>
+                <tbody role="rowgroup">
+                {% for row in history.rows %}
+                    <tr role="row">
+                        <th class="xa-record-wide" scope="row" role="rowheader">
+                            {{ row.version }}{% if row.version == current.version %} <span class="xa-badge on">Действует</span>{% endif %}
+                        </th>
+                        <td role="cell"><span class="xa-record-label" aria-hidden="true" hidden>Когда</span><time datetime="{{ row.createdAt|date('c') }}">{{ row.createdAt|date('d.m.Y H:i T') }}</time></td>
+                        <td role="cell"><span class="xa-record-label" aria-hidden="true" hidden>Автор</span>{{ row.author }}</td>
+                        <td class="xa-record-wide" role="cell"><span class="xa-record-label" aria-hidden="true" hidden>Чат-модель</span><code>{{ row.model }}</code></td>
+                        <td class="xa-record-wide" role="cell">
+                            <div class="xa-version-actions">
+                                <a href="{{ path('xdep_ai_admin_skill', history_query|merge({version: row.version, _fragment: 'skill-version-detail'})) }}" aria-label="Открыть версию {{ row.version }}"{% if history.selected == row.version %} aria-current="location"{% endif %}>Открыть</a>
+                                <a href="{{ path('xdep_ai_admin_journal', journal_query|merge({settings_version: row.version})) }}" aria-label="Вызовы версии {{ row.version }}">Вызовы</a>
+                            </div>
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% endif %}
+
+    {% if history.page > 1 or history.more or history.through < current.version %}
+        <nav class="xa-pager xa-version-actions xa-small" aria-label="Страницы версий настроек">
+            {% if history.page > 1 %}<a rel="prev" href="{{ path('xdep_ai_admin_skill', history_query|merge({versions_page: history.page - 1, _fragment: 'skill-versions-title'})) }}">Новее</a>{% endif %}
+            <span aria-current="page">Страница {{ history.page }}</span>
+            {% if history.more %}<a rel="next" href="{{ path('xdep_ai_admin_skill', history_query|merge({versions_page: history.page + 1, _fragment: 'skill-versions-title'})) }}">Старее</a>{% endif %}
+            {% if history.through < current.version or (history.page > 1 and history.rows is empty) %}<a href="{{ path('xdep_ai_admin_skill', {key: skill.key, _fragment: 'skill-versions-title'}) }}">К последним версиям</a>{% endif %}
+        </nav>
+    {% endif %}
+
+    {% if history.selected is not null %}
+        <section id="skill-version-detail" class="xa-version-detail" tabindex="-1" aria-labelledby="skill-version-detail-title">
+            <h3 id="skill-version-detail-title">Версия {{ history.selected }}</h3>
+            {% if history.selected == 0 %}
+                <p>Для версии 0 настройки брались из конфигурации проекта. Исторический снимок этих настроек не хранится.</p>
+                <a href="{{ path('xdep_ai_admin_journal', journal_query|merge({settings_version: 0})) }}">Вызовы с версией 0</a>
+            {% elseif history.detail is null %}
+                <p class="xa-note warn" role="status">Сведения о версии не удалось загрузить. Обновите страницу.</p>
+            {% elseif history.detail.entry is null %}
+                <p class="xa-note">У этого навыка такой версии нет.</p>
+            {% else %}
+                {% set entry = history.detail.entry %}
+                {% set record = entry.record %}
+                {% set older = entry.previous %}
+                <dl class="xa-version-values">
+                    <dt>Сохранена</dt>
+                    <dd><time datetime="{{ record.createdAt|date('c') }}">{{ record.createdAt|date('d.m.Y H:i:s T') }}</time> · {{ record.author }}</dd>
+                    <dt>Причина</dt><dd>{{ entry.reason ?? 'В журнале изменений нет причины' }}</dd>
+                    <dt>Чат-модель</dt><dd><code>{{ record.model }}</code>{% if older and older.model != record.model %}<span class="xa-small xa-muted xa-version-earlier">Ранее <code>{{ older.model }}</code></span>{% endif %}</dd>
+                    <dt>Потолок ответа</dt><dd>{{ record.maxTokens }} токенов{% if older and older.maxTokens != record.maxTokens %}<span class="xa-small xa-muted xa-version-earlier">Ранее {{ older.maxTokens }} токенов</span>{% endif %}</dd>
+                </dl>
+                <div class="xa-version-actions">
+                    <a href="{{ path('xdep_ai_admin_journal', journal_query|merge({settings_version: record.version})) }}">Вызовы этой версии</a>
+                    {% if older %}<a href="{{ path('xdep_ai_admin_skill', history_query|merge({version: older.version, _fragment: 'skill-version-detail'})) }}">Предыдущая сохранённая версия {{ older.version }}</a>{% endif %}
+                    <a href="#skill-versions-title">К списку версий</a>
+                </div>
+                <details class="xa-version-disclosure">
+                    <summary>Полный промпт{% if older %} · {{ record.prompt == older.prompt ? 'совпадает с предыдущим' : 'изменился' }}{% endif %}</summary>
+                    <div class="xa-pre" id="skill-version-prompt">{{ record.prompt }}</div>
+                </details>
+                <details class="xa-version-disclosure">
+                    <summary>Лимиты и защита</summary>
+                    {% if older %}<p class="xa-small xa-muted">Изменения показаны относительно версии {{ older.version }}.</p>{% endif %}
+                    <h4>Лимиты</h4>
+                    {{ _self.values(limit_titles, entry.values.limits, entry.previous_values.limits, older is not null) }}
+                    <h4>Защита</h4>
+                    {{ _self.values(protection_titles, entry.values.protection, entry.previous_values.protection, older is not null, protection_actions) }}
+                </details>
+            {% endif %}
+        </section>
+    {% endif %}
+</section>

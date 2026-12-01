@@ -1,0 +1,78 @@
+{# Периоды общего бюджета или доли навыка. #}
+{% macro amount(micro_rub, exact = false) %}
+    {%- if micro_rub is null -%}
+        —
+    {%- else -%}
+        {%- set precise = exact or (micro_rub > 0 and micro_rub < 10000) -%}
+        {%- set parts = (micro_rub|xdep_ai_rub(precise))|split(" ") -%}
+        {%- set prefix = parts|slice(0, -2) -%}
+        {%- if prefix -%}{{ prefix|join(' ') ~ ' ' }}{%- endif -%}
+        <span class="xa-budget-amount-tail">{{ parts|slice(-2)|join(" ") }}</span>
+    {%- endif -%}
+{% endmacro %}
+{% set rows = budget.skill is null ? budget.rows : budget.rows|filter(row => row.limit is not null) %}
+{% if budget.skill is null %}
+    {% set rows = rows|merge([budget.guests|merge({
+        title: 'Все гости, день',
+        until: budget.rows[0].until
+    })]) %}
+{% endif %}
+<div class="xa-scroll xa-records-scroll" tabindex="0" role="region" aria-label="Бюджет по периодам">
+    <table class="xa-records xa-budget-table" role="table">
+        <thead role="rowgroup">
+            <tr role="row">
+                <th scope="col" role="columnheader">Период</th>
+                <th scope="col" role="columnheader" class="num">Занято</th>
+                <th scope="col" role="columnheader" class="num">Предел</th>
+                <th scope="col" role="columnheader" class="num">Осталось</th>
+                <th scope="col" role="columnheader">Состояние</th>
+                <th scope="col" role="columnheader">Начало нового периода</th>
+            </tr>
+        </thead>
+        <tbody role="rowgroup">
+            {% for row in rows %}
+                {% set exact_limit = row.limit is not null and row.limit % 10000 != 0 %}
+                <tr role="row"{% if budget.skill is null and loop.last %} id="budget-guests-status"{% endif %}>
+                    <th scope="row" role="rowheader" class="xa-record-wide"><span class="xa-budget-value">{{ row.title|capitalize }}</span></th>
+                    <td role="cell" class="num">
+                        <span class="xa-record-label" aria-hidden="true" hidden>Занято</span>
+                        <span class="xa-budget-value">{{ _self.amount(row.spent, exact_limit) }}</span>
+                        {% if row.reserved is defined and row.reserved > 0 %}<span class="xa-muted xa-small xa-budget-reserve">В резерве {{ _self.amount(row.reserved) }}</span>{% endif %}
+                    </td>
+                    <td role="cell" class="num">
+                        <span class="xa-record-label" aria-hidden="true" hidden>Предел</span>
+                        <span class="xa-budget-value">{{ _self.amount(row.limit, true) }}</span>
+                    </td>
+                    <td role="cell" class="num">
+                        <span class="xa-record-label" aria-hidden="true" hidden>Осталось</span>
+                        <span class="xa-budget-value">{{ _self.amount(row.remaining, exact_limit) }}</span>
+                        {% if budget.skill is not null and row.state == 'stop' and row.remaining > 0 %}<span class="xa-muted xa-small xa-budget-reserve">Недоступно при паузе</span>{% endif %}
+                    </td>
+                    <td role="cell" class="xa-budget-state">
+                        <span class="xa-record-label" aria-hidden="true" hidden>Состояние</span>
+                        {% if row.state == 'none' %}
+                            <span class="xa-muted">без предела</span>
+                        {% else %}
+                            {% set status = {
+                                stop: ['off', 'остановлено'],
+                                exhausted: ['off', 'исчерпан'],
+                                warn: ['wait', 'близко к пределу'],
+                                unknown: ['wait', 'данные недоступны'],
+                                ok: ['on', 'в пределах']
+                            }[row.state] %}
+                            {% set over = budget.skill is not null and row.spent is not null and row.spent > row.limit %}
+                            <span class="xa-budget-state-values"><span class="xa-badge {{ status[0] }}">{{ status[1] }}</span>
+                                {% if over %}<span class="xa-small">Превышение {{ _self.amount(row.spent - row.limit, true) }}</span>
+                                {% elseif row.percent is not null %}<span class="xa-small xa-budget-percent">{{ row.percent }} %</span>{% endif %}
+                            </span>
+                        {% endif %}
+                    </td>
+                    <td role="cell" class="xa-budget-next xa-small">
+                        <span class="xa-record-label" aria-hidden="true" hidden>Обновится</span>
+                        <time datetime="{{ row.until|date('c') }}"><span>{{ row.until|date('d.m.Y') }}</span> <span>{{ row.until|date('H:i T') }}</span></time>
+                    </td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>

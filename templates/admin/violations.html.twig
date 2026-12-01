@@ -1,0 +1,197 @@
+{% extends '@XDepAi/admin/layout.html.twig' %}
+
+{% block title %}Нарушители · Настройки ИИ{% endblock %}
+
+{% block page_styles %}
+    .xa-violation-views { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin-block-start: var(--space-3); }
+    .xa-violation-views a, .xa-violation-links a, .xa-violation-pager a { min-block-size: 2.75rem; display: inline-flex; align-items: center; }
+    .xa-violation-views a[aria-current] { color: var(--text); text-decoration-thickness: 2px; font-weight: 650; }
+    .xa-violation-links { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); }
+    .xa-violation-type { margin-block-start: var(--space-1); }
+    .xa-violation-types { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
+    .xa-violation-pager { justify-content: space-between; }
+    .xa-violation-time > span { white-space: nowrap; }
+    .xa-pardon summary { min-block-size: 2.75rem; padding-block: var(--space-2); }
+    .xa-pardon form { margin-block: var(--space-2) var(--space-3); }
+    .xa-pardon p { margin-block: 0 var(--space-2); }
+    .xa-pardon button { min-block-size: 2.75rem; }
+    .xa-offender-records { min-inline-size: 41rem; }
+    @container (max-width: 44rem) {
+        .xa-offender-records { min-inline-size: 0; }
+    }
+    @container (38rem < width <= 44rem) {
+        .xa-offender-records :is(th, td) { padding-inline: var(--space-2); }
+    }
+    @container (max-width: 38rem) {
+        .xa-violation-time > span { white-space: normal; }
+    }
+    @media (max-width: 34rem) {
+        .xa-violation-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .xa-violation-subject { grid-column: 1 / -1; }
+    }
+{% endblock %}
+
+{% block content %}
+{% set history = status == 'history' %}
+{% set view = history ? 'История меток' : 'Действующие блокировки' %}
+{% set base = filter.toQuery(1) %}
+{% set query = status == 'active' ? filter.toQuery() : filter.toQuery()|merge({status: status}) %}
+{% set reset_url = path('xdep_ai_admin_violations', history ? {status: status} : {}) %}
+<header class="xa-page-header">
+    <h1>Нарушители</h1>
+    <p class="xa-lead">Доступ к ИИ ограничивается для пары «собеседник и навык». Собеседники обозначены обезличенными метками.</p>
+    <nav class="xa-violation-views" aria-label="Списки нарушителей">
+        <a href="{{ path('xdep_ai_admin_violations', base) }}"{% if not history %} aria-current="page"{% endif %}>Действующие блокировки</a>
+        <a href="{{ path('xdep_ai_admin_violations', base|merge({status: 'history'})) }}"{% if history %} aria-current="page"{% endif %}>История меток</a>
+    </nav>
+</header>
+
+{% if pardon_result %}
+    <div id="pardon-feedback" tabindex="-1" autofocus class="xa-flash {{ pardon_result.success ? 'ok' : 'error' }}" role="{{ pardon_result.success ? 'status' : 'alert' }}">
+        {{ pardon_result.message }}
+        {% if pardon_result.subject %}
+            <a href="{{ path('xdep_ai_admin_overview', {changes: 1, pardon_subject: pardon_result.subject, _fragment: 'overview-changes'}) }}">История сбросов собеседника</a>
+        {% endif %}
+    </div>
+{% endif %}
+
+{% for error in filter.errors %}<p class="xa-note warn" role="status">{{ error }}</p>{% endfor %}
+
+<section class="xa-card" aria-labelledby="violation-filters">
+    <h2 id="violation-filters">Фильтры</h2>
+    <search aria-labelledby="violation-filters">
+        <form method="get" action="{{ path('xdep_ai_admin_violations') }}">
+            {% if history %}<input type="hidden" name="status" value="history">{% endif %}
+            <div class="xa-fields xa-violation-fields">
+                <div>
+                    <label for="violation-skill">Навык</label>
+                    <select id="violation-skill" name="skill">
+                        <option value="">Все навыки</option>
+                        {% if filter.skill and skills[filter.skill] is not defined %}<option value="{{ filter.skill }}" selected>Архивный или неизвестный навык</option>{% endif %}
+                        {% for key, skill in skills %}<option value="{{ key }}"{% if filter.skill == key %} selected{% endif %}>{{ skill.title }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label for="violation-caller">Собеседники</label>
+                    <select id="violation-caller" name="caller">
+                        <option value="">Все</option>
+                        <option value="person"{% if filter.caller == 'person' %} selected{% endif %}>Клиенты</option>
+                        <option value="guest"{% if filter.caller == 'guest' %} selected{% endif %}>Гости</option>
+                    </select>
+                </div>
+                <div class="xa-violation-subject">
+                    <label for="violation-subject">Точная метка собеседника</label>
+                    <input id="violation-subject" name="subject" value="{{ filter.subject }}" maxlength="64" autocapitalize="none" autocomplete="off" spellcheck="false">
+                </div>
+            </div>
+            <div class="xa-row xa-violation-links">
+                <button type="submit">Применить</button>
+                {% if base or filter.errors %}<a href="{{ reset_url }}">Сбросить фильтры</a>{% endif %}
+            </div>
+        </form>
+    </search>
+</section>
+
+<section class="xa-card" aria-labelledby="violation-results">
+    <h2 id="violation-results" tabindex="-1">{{ view }}</h2>
+    {% if offenders is null %}
+        <p class="xa-note warn" role="status">Не удалось загрузить данные. Обновите страницу.</p>
+    {% elseif offenders is empty %}
+        {% if filter.page > 1 %}
+            <p class="xa-note">На этой странице записей нет.</p>
+        {% elseif base %}
+            <p class="xa-note">{{ history ? 'По заданным фильтрам защитных меток нет.' : 'По заданным фильтрам действующих блокировок нет.' }}</p>
+        {% elseif history %}
+            <p class="xa-note">Защитных меток в режиме применения пока не было.</p>
+        {% else %}
+            <p class="xa-note">Сейчас действующих блокировок нет. Прошлые события доступны в <a href="{{ path('xdep_ai_admin_violations', {status: 'history'}) }}">истории меток</a>.</p>
+        {% endif %}
+    {% else %}
+        {% if history %}
+            <p class="xa-muted xa-small">Метки в режиме применения за всё время, включая записи до ручного сброса. Текущий счётчик зависит от правил и окна навыка.</p>
+        {% else %}
+            <p class="xa-muted xa-small">Срок рассчитан по текущим меткам. Блокировка может закончиться раньше, когда старые метки выйдут из окна или администратор изменит настройки.</p>
+        {% endif %}
+        <div class="xa-scroll xa-records-scroll" role="region" aria-labelledby="violation-results">
+            <table class="xa-records xa-offender-records" role="table">
+                <thead role="rowgroup"><tr role="row">
+                    <th scope="col" role="columnheader">Метка собеседника</th>
+                    <th scope="col" role="columnheader">Навык</th>
+                    <th scope="col" role="columnheader">{{ history ? 'Защитные метки' : 'Метки в окне' }}</th>
+                    <th scope="col" role="columnheader">{{ history ? 'Последняя метка' : 'Расчётный срок' }}</th>
+                    <th scope="col" role="columnheader">Действия</th>
+                </tr></thead>
+                <tbody role="rowgroup">
+                {% for row in offenders %}
+                    {% set reason_id = 'pardon-reason-' ~ loop.index %}
+                    {% set retry = pardon_result and not pardon_result.success and pardon_result.subject == row.subject and pardon_result.skill == row.skill %}
+                    {% set action = row.banned_until ? 'Снять блокировку' : 'Сбросить счётчик' %}
+                    {% set caller = filter.caller ?: (row.person and not row.guest ? 'person' : (row.guest and not row.person ? 'guest' : '')) %}
+                    {% set journal_query = {subject: row.subject, skill: row.skill}|merge(caller ? {caller: caller} : {}) %}
+                    <tr role="row">
+                        <th scope="row" role="rowheader" class="xa-record-wide">
+                            <code>{{ row.subject }}</code>
+                            <div class="xa-violation-type xa-muted xa-small">{{ row.person and row.guest ? 'Клиент и гость' : (row.person ? 'Клиент' : (row.guest ? 'Гость' : 'Другой тип')) }}</div>
+                        </th>
+                        <td role="cell" class="xa-record-wide">
+                            <span class="xa-record-label" aria-hidden="true" hidden>Навык</span>
+                            {% if skills[row.skill] is defined %}
+                                <a href="{{ path('xdep_ai_admin_skill', {key: row.skill, _fragment: 'skill-protection'}) }}">{{ skills[row.skill].title }}</a>
+                            {% else %}Архивный навык{% endif %}
+                        </td>
+                        <td role="cell">
+                            <span class="xa-record-label" aria-hidden="true" hidden>{{ history ? 'Защитные метки' : 'Метки в окне' }}</span>
+                            {% if history %}
+                                <div class="xa-violation-types">
+                                    {% if row.attacks %}<span>Обход ×{{ row.attacks }}</span>{% endif %}
+                                    {% if row.abuses %}<span>Оскорбление ×{{ row.abuses }}</span>{% endif %}
+                                    {% if row.off_topic %}<span>Вне темы ×{{ row.off_topic }}</span>{% endif %}
+                                </div>
+                                {% if skills[row.skill] is defined %}<div class="xa-muted xa-small">Учитывается сейчас: {{ row.strikes }}</div>{% endif %}
+                            {% else %}
+                                <strong>{{ row.strikes }}</strong> <span class="xa-muted xa-small">при пороге {{ row.threshold }}</span>
+                                <div class="xa-muted xa-small">Окно {{ row.strike_days }} сут.</div>
+                            {% endif %}
+                        </td>
+                        <td role="cell">
+                            <span class="xa-record-label" aria-hidden="true" hidden>{{ history ? 'Последняя метка' : 'Расчётный срок' }}</span>
+                            {% set date = history ? row.last_at : row.banned_until %}
+                            <time class="xa-violation-time" datetime="{{ date|date('c') }}"><span>{{ date|date('d.m.Y') }}</span> <span>{{ date|date('H:i:s') }} UTC{{ date|date('P') }}</span></time>
+                            {% if history and row.banned_until %}<div><span class="xa-badge off">Действует блокировка</span></div>{% endif %}
+                        </td>
+                        <td role="cell" class="xa-record-wide">
+                            <div class="xa-violation-links xa-small">
+                                <a href="{{ path('xdep_ai_admin_journal', journal_query|merge({role: 'classifier'})) }}">Проверки</a>
+                                <a href="{{ path('xdep_ai_admin_journal', journal_query|merge({outcome: 'refused', reason: 'blocked'})) }}">Отказы по блокировке</a>
+                                {% if history %}<a href="{{ path('xdep_ai_admin_overview', {changes: 1, pardon_subject: row.subject, _fragment: 'overview-changes'}) }}">История сбросов</a>{% endif %}
+                            </div>
+                            <details class="xa-pardon"{% if retry %} open{% endif %}>
+                                <summary>{{ action }}</summary>
+                                <form method="post" action="{{ path('xdep_ai_admin_pardon', query) }}" aria-label="{{ action }} для метки {{ row.subject }}">
+                                    <input type="hidden" name="_token" value="{{ csrf_token('xdep_ai_admin') }}">
+                                    <input type="hidden" name="subject" value="{{ row.subject }}">
+                                    <input type="hidden" name="back_skill" value="{{ row.skill }}">
+                                    <p class="xa-small xa-muted" id="{{ reason_id }}-help">Для этой метки счётчик обнулится во всех навыках. Метки останутся в истории.</p>
+                                    <label for="{{ reason_id }}">Причина (обязательно)</label>
+                                    <input id="{{ reason_id }}" name="reason" maxlength="400" value="{{ retry ? pardon_result.reason : '' }}" aria-describedby="{{ reason_id }}-help{% if retry and pardon_result.invalid|default(false) %} pardon-feedback{% endif %}"{% if retry and pardon_result.invalid|default(false) %} aria-invalid="true"{% endif %} required>
+                                    <div class="xa-row"><button type="submit" class="quiet">{{ action }}</button></div>
+                                </form>
+                            </details>
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% endif %}
+    {% if filter.page > 1 or more %}
+        <nav class="xa-pager xa-violation-pager xa-small" aria-label="Страницы списка">
+            {% set paging = history ? base|merge({status: status}) : base %}
+            {% if filter.page > 1 %}<a href="{{ path('xdep_ai_admin_violations', paging|merge({page: filter.page - 1, _fragment: 'violation-results'})) }}" rel="prev">Назад</a>{% endif %}
+            <span aria-current="page">Страница {{ filter.page }}</span>
+            {% if more %}<a href="{{ path('xdep_ai_admin_violations', paging|merge({page: filter.page + 1, _fragment: 'violation-results'})) }}" rel="next">Дальше</a>{% endif %}
+            {% if filter.page > 1 and offenders is empty %}<a href="{{ path('xdep_ai_admin_violations', paging|merge({_fragment: 'violation-results'})) }}">К первой странице</a>{% endif %}
+        </nav>
+    {% endif %}
+</section>
+{% endblock %}

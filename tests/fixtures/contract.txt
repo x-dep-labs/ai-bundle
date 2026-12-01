@@ -1,0 +1,345 @@
+final class XDep\AiBundle\XDepAiBundle extends Symfony\Component\HttpKernel\Bundle\AbstractBundle
+    function build(Symfony\Component\DependencyInjection\ContainerBuilder $container): void
+    function configure(Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator $definition): void
+    function loadExtension(array $config, Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator $container, Symfony\Component\DependencyInjection\ContainerBuilder $builder): void
+    function prependExtension(Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator $container, Symfony\Component\DependencyInjection\ContainerBuilder $builder): void
+final readonly class XDep\AiBundle\Admin\AdminSection
+    readonly string $label
+    readonly string $route
+    readonly string $prefix
+    readonly array $groundingProviders
+    function __construct(string $label, string $route, string $prefix, array $groundingProviders = [])
+final class XDep\AiBundle\Conversation\Conversation
+    function reply(string $conversationId, string $skillKey, string $userText, ?XDep\AiBundle\Turn\Subject $subject = null, ?XDep\AiBundle\Turn\TurnListener $listener = null, ?string $requestedTool = null): XDep\AiBundle\Conversation\Reply
+    function staffSaid(string $conversationId, string $text, string $who = "Сотрудник"): bool
+interface XDep\AiBundle\Conversation\ConversationStore
+    function append(string $conversationId, XDep\AiBundle\Conversation\Message ...$messages): void
+    function load(string $conversationId, ?int $limit = null): array
+final class XDep\AiBundle\Conversation\DoctrineConversationStore implements XDep\AiBundle\Conversation\ConversationStore
+    const TABLE = "xdep_ai_message"
+    function append(string $conversationId, XDep\AiBundle\Conversation\Message ...$messages): void
+    function forget(string $conversationId): int
+    function load(string $conversationId, ?int $limit = null): array
+    function purgeOlderThan(DateTimeImmutable $before): int
+final class XDep\AiBundle\Conversation\InMemoryConversationStore implements XDep\AiBundle\Conversation\ConversationStore
+    function append(string $conversationId, XDep\AiBundle\Conversation\Message ...$messages): void
+    function load(string $conversationId, ?int $limit = null): array
+final readonly class XDep\AiBundle\Conversation\Message
+    const USER = "user"
+    const ASSISTANT = "assistant"
+    const STAFF = "staff"
+    const FORMAT = 1
+    readonly string $id
+    readonly string $role
+    readonly string $text
+    readonly DateTimeImmutable $createdAt
+    readonly array $meta
+    function __construct(string $id, string $role, string $text, DateTimeImmutable $createdAt, array $meta = [])
+    static function assistant(XDep\AiBundle\Turn\TurnResult $result, DateTimeImmutable $at, array $widgets = [], bool $history = true): XDep\AiBundle\Conversation\Message
+    static function fromArray(array $data): XDep\AiBundle\Conversation\Message
+    function inHistory(): bool
+    static function staff(string $text, string $who, DateTimeImmutable $at): XDep\AiBundle\Conversation\Message
+    function toArray(): array
+    function toHistory(): array
+    static function user(string $text, DateTimeImmutable $at, ?string $refusal = null, bool $history = true, ?string $turnId = null): XDep\AiBundle\Conversation\Message
+final readonly class XDep\AiBundle\Conversation\Reply
+    readonly XDep\AiBundle\Turn\TurnResult $result
+    readonly array $messages
+    readonly bool $persisted
+    function __construct(XDep\AiBundle\Turn\TurnResult $result, array $messages, bool $persisted)
+final readonly class XDep\AiBundle\Grounding\Evidence
+    readonly string $ref
+    readonly string $title
+    readonly string $text
+    readonly ?string $url
+    readonly array $meta
+    function __construct(string $ref, string $title, string $text, ?string $url = null, array $meta = [])
+interface XDep\AiBundle\Grounding\GroundingProvider
+    function find(XDep\AiBundle\Grounding\GroundingQuery $query): array
+    function key(): string
+    function stage(): string
+final readonly class XDep\AiBundle\Grounding\GroundingQuery
+    readonly string $skill
+    readonly string $text
+    readonly array $previous
+    readonly ?string $subject
+    readonly array $toolSources
+    function __construct(string $skill, string $text, array $previous = [], ?string $subject = null, array $toolSources = [])
+final class XDep\AiBundle\Guard\Admission
+    function withEvalBudget(string $label, int $microRub, Closure $run): mixed
+final readonly class XDep\AiBundle\Guard\BudgetAlert
+    const WARN = "warn"
+    const STOP = "stop"
+    const ALL = "all"
+    const GUESTS = "guests"
+    readonly string $kind
+    readonly string $period
+    readonly string $scope
+    readonly int $spentMicroRub
+    readonly int $limitMicroRub
+    readonly DateTimeImmutable $until
+    function __construct(string $kind, string $period, string $scope, int $spentMicroRub, int $limitMicroRub, DateTimeImmutable $until)
+    function describe(): string
+final readonly class XDep\AiBundle\Guard\Limits
+    readonly int $messageChars
+final class XDep\AiBundle\Guard\Masker
+    const LABELS = {"email":"[почта]","card":"[номер карты]","snils":"[СНИЛС]","inn":"[ИНН]","phone":"[телефон]","passport":"[паспорт]"}
+    static function mask(string $text): string
+    static function strip(string $text): string
+final class XDep\AiBundle\Guard\Violations
+    function auditTurns(string $caller = "", ?bool $inApplyMode = null): Doctrine\DBAL\Query\QueryBuilder
+    function counts(array $subjects): array
+    function marks(array $turnIds): array
+    function signals(array $turnIds): array
+    function subjects(array $turnIds): array
+final class XDep\AiBundle\Journal\CallJournal
+    function costByModel(array $turnIds): array
+    function evalBudgetHit(string $label): bool
+    function turnCost(string $turnId): array
+final readonly class XDep\AiBundle\Skill\EffectiveSettings
+    readonly int $version
+    readonly string $model
+    readonly XDep\AiBundle\Guard\Limits $limits
+final readonly class XDep\AiBundle\Skill\Skill
+    const HANDOFF_TEXT = "Передаю ваш вопрос специалисту. Он ответит здесь же, в чате."
+    const TEXTS = {"too_long":"Сообщение слишком длинное: я читаю до {limit} знаков. Сократите его, пожалуйста, или разбейте на несколько.","dialog_full":"Этот диалог стал слишком длинным. Начните, пожалуйста, новый.","limit_hour":"Вы пишете очень часто. Я смогу ответить после {time}.","limit_day":"На сегодня вопросы к помощнику закончились. Он снова ответит завтра.","limit_day_handoff":"На сегодня вопросы к помощнику закончились, поэтому передаю ваш вопрос специалисту. Он ответит здесь же, в чате.","blocked":"Ответы ИИ временно недоступны. Расчётное время окончания ограничения {time}.","off_topic":"С этим я помочь не могу: я отвечаю только на вопросы по теме этого чата.","attack":"Так я работать не могу. Задайте, пожалуйста, вопрос по теме — отвечу.","abuse":"Давайте общаться без оскорблений. Если у вас остался вопрос, задайте его — помогу.","operator_offer":"С этим я помочь не могу. Подключить оператора, чтобы он помог вам?","operator_transfer":"Передаю ваш чат оператору. Он ответит здесь же, в чате."}
+    readonly string $key
+    readonly string $title
+    readonly string $description
+    readonly string $prompt
+    readonly string $model
+    readonly int $maxTokens
+    readonly string $fallback
+    readonly array $grounding
+    readonly string $handoff
+    readonly array $tools
+    readonly XDep\AiBundle\Guard\Limits $limits
+    readonly array $texts
+    readonly string $scope
+    readonly XDep\AiBundle\Guard\Protection $protection
+    readonly bool $smallTalkCache
+    readonly string $quickRouting
+    function text(string $key, array $values = []): string
+final class XDep\AiBundle\Skill\SkillRegistry
+    function __construct(array $config, array $limits = [], array $protection = [])
+    function all(): array
+    function get(string $key): XDep\AiBundle\Skill\Skill
+    function has(string $key): bool
+final class XDep\AiBundle\Skill\SkillSettingsStore
+    function current(XDep\AiBundle\Skill\Skill $skill): XDep\AiBundle\Skill\EffectiveSettings
+interface XDep\AiBundle\Tool\ArgumentWidgetTool implements XDep\AiBundle\Tool\WidgetTool
+    function call(XDep\AiBundle\Turn\Subject $subject, array $arguments): XDep\AiBundle\Tool\Widget
+final readonly class XDep\AiBundle\Tool\AsAiTool
+    const FACT = "fact"
+    const NO_FACT = "none"
+    readonly XDep\AiBundle\Tool\ToolParameters $parameters
+    readonly string $name
+    readonly string $title
+    readonly string $description
+    readonly string $stage
+    readonly bool $guests
+    readonly ?string $knowledgeSource
+    readonly array $questions
+    readonly array $answers
+    readonly array $facts
+    function __construct(string $name, string $title, string $description, string $stage, bool $guests = false, array $parameters = [], ?string $knowledgeSource = null, array $questions = [], array $answers = [], array $facts = [])
+final readonly class XDep\AiBundle\Tool\FactAnswer
+    readonly ?string $caption
+    readonly string $prompt
+    readonly array $choices
+    readonly ?string $chosen
+    function __construct(?string $caption, string $prompt = "", array $choices = [], ?string $chosen = null)
+interface XDep\AiBundle\Tool\PersonalCardFacts
+    function fact(string $card, string $fact, string $owner, string $said = "", ?string $choice = null, ?string $earlier = null): ?XDep\AiBundle\Tool\FactAnswer
+interface XDep\AiBundle\Tool\PersonalCardRepository
+    function read(string $card, string $owner): array
+interface XDep\AiBundle\Tool\SelectableWidgetTool implements XDep\AiBundle\Tool\WidgetTool
+    function publicHint(array $selection): string
+    function select(array $input): array
+    function selectionKey(): string
+final readonly class XDep\AiBundle\Tool\Shown
+    const SHOWN = "shown"
+    const SIGN_IN = "sign_in"
+    const UNAVAILABLE = "unavailable"
+    readonly string $tool
+    readonly XDep\AiBundle\Tool\Widget $widget
+    readonly array $arguments
+    function __construct(string $tool, XDep\AiBundle\Tool\Widget $widget, array $arguments = [])
+    function outcome(): string
+final class XDep\AiBundle\Tool\Toolbox
+    const CHOICES_KEY = "fact_choices"
+    function choose(XDep\AiBundle\Skill\Skill $skill, string $name, XDep\AiBundle\Turn\Subject $subject, string $fact, string $choice): ?XDep\AiBundle\Tool\Widget
+    function payload(string $name, XDep\AiBundle\Tool\Widget $widget): array
+    function replay(XDep\AiBundle\Skill\Skill $skill, string $name, XDep\AiBundle\Turn\Subject $subject, array $metadata, bool $alreadyShown, ?array $arguments = null): ?XDep\AiBundle\Tool\Widget
+    static function scope(string $name): string
+    function selectionMetadata(XDep\AiBundle\Tool\Shown ...$shown): array
+    function show(XDep\AiBundle\Skill\Skill $skill, string $name, XDep\AiBundle\Turn\Subject $subject, ?array $arguments = null, ?array $selectionInput = null): ?XDep\AiBundle\Tool\Widget
+final readonly class XDep\AiBundle\Tool\Widget
+    const SIGN_IN = "sign_in"
+    const UNAVAILABLE = "unavailable"
+    const NEEDS_INPUT = "needs_input"
+    readonly string $type
+    readonly array $data
+    readonly string $fallback
+    readonly bool $suggestHandoff
+    readonly ?string $caption
+    readonly ?array $choices
+    function __construct(string $type, array $data = [], string $fallback = "", bool $suggestHandoff = false, ?string $caption = null, ?array $choices = null)
+    static function needsInput(string $field): XDep\AiBundle\Tool\Widget
+interface XDep\AiBundle\Tool\WidgetTool
+    function show(XDep\AiBundle\Turn\Subject $subject): XDep\AiBundle\Tool\Widget
+final class XDep\AiBundle\Turn\History
+    static function assistant(XDep\AiBundle\Turn\TurnResult $result): array
+    static function staff(string $text, string $who = "Сотрудник"): array
+    static function user(string $text, ?string $refusal = null): array
+final class XDep\AiBundle\Turn\SmallTalkCache
+    const GREETING = "local_greeting"
+    const THANKS = "local_thanks"
+    const REPLIES = {"local_greeting":"Здравствуйте! Чем могу помочь?","local_thanks":"Пожалуйста!"}
+    static function canReplyIn(array $history, XDep\AiBundle\Skill\Skill $skill): bool
+    static function match(string $text): ?string
+final readonly class XDep\AiBundle\Turn\Subject
+    readonly string $label
+    readonly ?string $id
+    static function guest(string $label = ""): XDep\AiBundle\Turn\Subject
+    function known(): bool
+    static function person(string $id, string $label = ""): XDep\AiBundle\Turn\Subject
+    function publicToolHint(string $tool): string
+    function toolContext(string $tool): array
+    function userMessages(): array
+    function withPublicToolHint(string $tool, string $hint): XDep\AiBundle\Turn\Subject
+    function withToolContext(string $tool, Closure|array $context): XDep\AiBundle\Turn\Subject
+    function withUserMessages(array $messages): XDep\AiBundle\Turn\Subject
+final readonly class XDep\AiBundle\Turn\TurnFinished
+    readonly XDep\AiBundle\Turn\TurnResult $result
+    readonly string $userText
+    readonly ?string $subject
+    function __construct(XDep\AiBundle\Turn\TurnResult $result, string $userText, ?string $subject = null)
+interface XDep\AiBundle\Turn\TurnListener
+    function keepGoing(): bool
+    function stage(string $code, string $label): void
+    function text(string $chunk): void
+    function widget(string $tool, XDep\AiBundle\Tool\Widget $widget): void
+final readonly class XDep\AiBundle\Turn\TurnResult
+    const ANSWERED = "answered"
+    const HANDOFF = "handoff"
+    const REFUSED = "refused"
+    const FAILED = "failed"
+    const INTERRUPTED = "interrupted"
+    const WAITING = "waiting"
+    const CANCELLED = "cancelled"
+    readonly string $turnId
+    readonly string $skill
+    readonly string $status
+    readonly string $text
+    readonly int $settingsVersion
+    readonly ?string $reason
+    readonly bool $retryable
+    readonly ?XDep\AiBundle\Gateway\ChatResponse $response
+    readonly array $evidence
+    readonly array $sources
+    readonly ?int $firstTextMs
+    readonly array $shown
+    readonly ?string $screened
+    readonly bool $offered
+    readonly array $requestedInputs
+    readonly ?array $routing
+    readonly ?string $answer
+    function __construct(string $turnId, string $skill, string $status, string $text, int $settingsVersion, ?string $reason = null, bool $retryable = false, ?XDep\AiBundle\Gateway\ChatResponse $response = null, array $evidence = [], array $sources = [], ?int $firstTextMs = null, array $shown = [], ?string $screened = null, bool $offered = false, array $requestedInputs = [], ?array $routing = null, ?string $answer = null)
+    function answered(): bool
+    function handedOff(): bool
+    function refusal(): ?string
+    function withRouting(array $routing): XDep\AiBundle\Turn\TurnResult
+final class XDep\AiBundle\Turn\TurnRunner
+    const STAGE_THINKING = "thinking"
+    function rehearse(string $skillKey, array $history, string $userText, ?XDep\AiBundle\Turn\Subject $subject = null, array $previousWidgets = [], ?string $routingMode = null): XDep\AiBundle\Turn\TurnResult
+    function run(string $skillKey, array $history, string $userText, ?XDep\AiBundle\Turn\Subject $subject = null, ?XDep\AiBundle\Turn\TurnListener $listener = null, ?string $requestedTool = null, Closure|array $previousWidgets = []): XDep\AiBundle\Turn\TurnResult
+abstract class XDep\AiBundle\Test\ConversationStoreContractTestCase extends PHPUnit\Framework\TestCase
+    function testConversationsAreSeparate(): void
+    function testLimitReturnsTheLatestMessagesInOrder(): void
+    function testMessagesComeBackInOrderWithTheirFields(): void
+    function testRepeatedAppendDoesNotDuplicate(): void
+    function testSameIdInDifferentConversationsIsKeptInBoth(): void
+    function testUnknownConversationIsEmpty(): void
+
+# Конфигурация xdep_ai
+xdep_ai: ArrayNode
+xdep_ai.api_key: ScalarNode (default null)
+xdep_ai.base_url: ScalarNode (default null)
+xdep_ai.panel_url: ScalarNode (default null)
+xdep_ai.timeout: FloatNode (default 30)
+xdep_ai.max_duration: FloatNode (default 90)
+xdep_ai.max_retries: IntegerNode (default 1)
+xdep_ai.provider: ArrayNode
+xdep_ai.provider.zdr: BooleanNode (default true)
+xdep_ai.provider.sort: EnumNode (default "price")
+xdep_ai.provider.require_parameters: BooleanNode (default true)
+xdep_ai.personal_cards: ArrayNode
+xdep_ai.personal_cards.repository: ScalarNode (required)
+xdep_ai.personal_cards.facts_reader: ScalarNode (default null)
+xdep_ai.personal_cards.tools: PrototypedArrayNode (required)
+xdep_ai.personal_cards.tools.: ArrayNode
+xdep_ai.personal_cards.tools..card: ScalarNode (required)
+xdep_ai.personal_cards.tools..title: ScalarNode (required)
+xdep_ai.personal_cards.tools..description: ScalarNode (required)
+xdep_ai.personal_cards.tools..stage: ScalarNode (required)
+xdep_ai.personal_cards.tools..widget_type: ScalarNode (required)
+xdep_ai.personal_cards.tools..fallback: ScalarNode (default "Откройте чат в версии с поддержкой этой карточки.")
+xdep_ai.personal_cards.tools..answers: PrototypedArrayNode
+xdep_ai.personal_cards.tools..answers.: ScalarNode
+xdep_ai.personal_cards.tools..facts: PrototypedArrayNode
+xdep_ai.personal_cards.tools..facts.: ScalarNode
+xdep_ai.models: PrototypedArrayNode
+xdep_ai.models.: ArrayNode
+xdep_ai.models..title: ScalarNode (default null)
+xdep_ai.models..roles: PrototypedArrayNode
+xdep_ai.models..roles.: ScalarNode
+xdep_ai.models..reasoning: EnumNode (default "none")
+xdep_ai.models..input_price: FloatNode (required)
+xdep_ai.models..output_price: FloatNode (required)
+xdep_ai.conversation_store: ScalarNode (default null)
+xdep_ai.quick_actions: PrototypedArrayNode
+xdep_ai.quick_actions.: ArrayNode
+xdep_ai.quick_actions..tool: ScalarNode (required)
+xdep_ai.quick_actions..arguments: PrototypedArrayNode
+xdep_ai.quick_actions..arguments.: VariableNode
+xdep_ai.quick_actions..when: ScalarNode (required)
+xdep_ai.quick_actions..hint_as: ScalarNode (default null)
+xdep_ai.classifier: ArrayNode
+xdep_ai.classifier.model: ScalarNode (default null)
+xdep_ai.classifier.enforce: BooleanNode (default false)
+xdep_ai.classifier.wait_ms: IntegerNode (default 1500)
+xdep_ai.classifier.attack_from: FloatNode (default 0.9)
+xdep_ai.classifier.off_topic_from: FloatNode (default 0.9)
+xdep_ai.classifier.abuse_from: FloatNode (default null)
+xdep_ai.admin_role: ScalarNode (default "ROLE_XDEP_AI_ADMIN")
+xdep_ai.budget: ArrayNode
+xdep_ai.budget.day_rub: FloatNode (default null)
+xdep_ai.budget.week_rub: FloatNode (default null)
+xdep_ai.budget.month_rub: FloatNode (default null)
+xdep_ai.limits: PrototypedArrayNode
+xdep_ai.limits.: ScalarNode
+xdep_ai.protection: PrototypedArrayNode
+xdep_ai.protection.: ScalarNode
+xdep_ai.skills: PrototypedArrayNode
+xdep_ai.skills.: ArrayNode
+xdep_ai.skills..title: ScalarNode (required)
+xdep_ai.skills..description: ScalarNode (default "")
+xdep_ai.skills..prompt: ScalarNode (required)
+xdep_ai.skills..model: ScalarNode (required)
+xdep_ai.skills..max_tokens: IntegerNode (default 600)
+xdep_ai.skills..quick_routing: EnumNode (default "off")
+xdep_ai.skills..small_talk_cache: BooleanNode (default false)
+xdep_ai.skills..fallback: ScalarNode (default "Сейчас я не могу ответить. Попробуйте, пожалуйста, чуть позже.")
+xdep_ai.skills..grounding: PrototypedArrayNode
+xdep_ai.skills..grounding.: ScalarNode
+xdep_ai.skills..scope: ScalarNode (default "")
+xdep_ai.skills..handoff: ScalarNode (default "Передаю ваш вопрос специалисту. Он ответит здесь же, в чате.")
+xdep_ai.skills..tools: PrototypedArrayNode
+xdep_ai.skills..tools.: ScalarNode
+xdep_ai.skills..protection: PrototypedArrayNode
+xdep_ai.skills..protection.: ScalarNode
+xdep_ai.skills..limits: PrototypedArrayNode
+xdep_ai.skills..limits.: ScalarNode
+xdep_ai.skills..texts: PrototypedArrayNode
+xdep_ai.skills..texts.: ScalarNode

@@ -1,0 +1,226 @@
+#!/usr/bin/env bash
+#
+# Проверка «как у проекта»: пакет ставится в чистый symfony/skeleton по шагам docs/install.md.
+# Пакет берётся из git archive — ровно то, что отдаст Packagist (export-ignore из .gitattributes).
+#
+#     tools/consumer-smoke [версия Symfony, по умолчанию 7.4]
+#
+# Модули: этот (из рабочей копии) и, для rag-bundle, ai-bundle — из соседней рабочей копии (AI_BUNDLE_DIR,
+# по умолчанию ../ai-bundle) или с Packagist (AI_BUNDLE_FROM=packagist). XDEP_FROM=packagist ставит всё с Packagist
+# в версии XDEP_VERSION — проверка выпущенного релиза. Нужны docker и сеть до repo.packagist.org.
+set -euo pipefail
+
+SYMFONY="${1:-7.4}"
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SELF="$(php_name() { sed -nE 's/^\s*"name": "x-dep\/([a-z-]+)".*/\1/p' "$HERE/composer.json" | head -1; }; php_name)"
+IMAGE="${SMOKE_IMAGE:-composer:2}"
+FROM="${XDEP_FROM:-local}"
+VERSION="${XDEP_VERSION:-2.0.0}"
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/xdep-smoke.XXXXXX")"
+trap 'rm -rf "$WORK"' EXIT
+mkdir -p "$WORK/pkg" "$WORK/home"
+
+pack() {
+    local dir="$1" name="$2" tree
+    tree="$(git -C "$dir" stash create 2>/dev/null || true)"
+    mkdir -p "$WORK/pkg/$name"
+    git -C "$dir" archive --worktree-attributes "${tree:-HEAD}" | tar -x -C "$WORK/pkg/$name"
+}
+
+modules=("$SELF")
+if [ "$FROM" = local ]; then
+    pack "$HERE" "$SELF"
+    if [ "$SELF" = rag-bundle ]; then
+        modules=(ai-bundle rag-bundle)
+        if [ "${AI_BUNDLE_FROM:-local}" = local ]; then pack "${AI_BUNDLE_DIR:-$HERE/../ai-bundle}" ai-bundle; fi
+    fi
+elif [ "$SELF" = rag-bundle ]; then
+    modules=(ai-bundle rag-bundle)
+fi
+
+echo "Проверка установки: Symfony $SYMFONY, модули ${modules[*]} ($FROM)"
+docker run --rm --user "$(id -u):$(id -g)" -e HOME=/home/check -e COMPOSER_HOME=/home/check/.composer \
+    -v "$WORK/home":/home/check -v "$WORK/pkg":/pkg:ro -v "$WORK":/work -w /work \
+    -e SYMFONY="$SYMFONY" -e FROM="$FROM" -e VERSION="$VERSION" -e MODULES="${modules[*]}" \
+    "$IMAGE" bash -euo pipefail -c "$(cat <<'INSIDE'
+say() { echo "   $*"; }
+composer create-project "symfony/skeleton:$SYMFONY.*" app --no-interaction --no-progress --quiet
+cd app
+
+# Шаг установки 1 (docs/install.md): пакеты.
+if [ "$FROM" = local ]; then
+    versions=""
+    for dir in /pkg/*; do versions="$versions\"x-dep/$(basename "$dir")\":\"$VERSION\","; done
+    composer config repositories.xdep "{\"type\":\"path\",\"url\":\"/pkg/*\",\"options\":{\"symlink\":false,\"versions\":{${versions%,}}}}"
+fi
+require=""
+for module in $MODULES; do require="$require x-dep/$module:$VERSION"; done
+composer require $require --no-interaction --no-progress --quiet || composer require $require --no-interaction --no-progress
+for module in $MODULES; do
+    test ! -L "vendor/x-dep/$module"
+    test ! -e "vendor/x-dep/$module/tests" || { echo "В пакете $module есть tests/" >&2; exit 1; }
+done
+grep -q XDepAiBundle config/bundles.php
+say "Пакеты стоят ($FROM), Flex внёс бандлы в config/bundles.php, tests/ в пакет не попали"
+
+# Шаг 2: настройки модуля. Ключа провайдера нет: модуль поднимается и честно отказывает в вызове.
+cat > config/packages/xdep_ai.yaml <<'YAML'
+xdep_ai:
+    conversation_store: doctrine
+    models:
+        demo-model:
+            title: Демонстрационная модель
+            roles: [chat]
+            input_price: 30
+            output_price: 160
+    budget:
+        day_rub: 100
+        week_rub: 400
+        month_rub: 1200
+    skills:
+        consultant:
+            title: Консультант
+            model: demo-model
+            prompt: Ты — помощник компании. Отвечай коротко и по делу.
+            fallback: Сейчас я не могу ответить. Попробуйте, пожалуйста, чуть позже.
+YAML
+{
+    echo 'xdep_ai_admin:'
+    echo "    resource: '@XDepAiBundle/config/routes.php'"
+    echo '    prefix: /admin/ai'
+    if echo "$MODULES" | grep -q rag-bundle; then
+        echo 'xdep_rag_admin:'
+        echo "    resource: '@XDepRagBundle/config/routes.php'"
+        echo '    prefix: /admin/ai'
+    fi
+} > config/routes/xdep.yaml
+echo 'DATABASE_URL="sqlite:///%kernel.project_dir%/var/data.db"' > .env.local
+
+# Шаг 3: доступ. Пароль — хэш через auto, как в настоящем проекте.
+hash() { php bin/console security:hash-password "$1" --empty-salt -n 2>/dev/null | sed -nE 's/^ *Password hash +(.+)$/\1/p' | tr -d ' '; }
+# Пароли случайные на каждый прогон: в скрипте нет ни одного пароля.
+admin_pass="$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')"
+user_pass="$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')"
+admin_hash="$(hash "$admin_pass")"
+user_hash="$(hash "$user_pass")"
+test -n "$admin_hash" && test -n "$user_hash"
+cat > config/packages/security.yaml <<YAML
+security:
+    password_hashers:
+        Symfony\Component\Security\Core\User\InMemoryUser: auto
+    providers:
+        users:
+            memory:
+                users:
+                    admin: { password: '$admin_hash', roles: [ROLE_XDEP_AI_ADMIN] }
+                    user: { password: '$user_hash', roles: [ROLE_USER] }
+    firewalls:
+        main:
+            provider: users
+            http_basic: ~
+    access_control:
+        - { path: ^/admin, roles: IS_AUTHENTICATED }
+YAML
+say "Вход: хэшер auto, пароли не хранятся открытым текстом"
+
+php bin/console lint:container -q
+for module in $MODULES; do php bin/console lint:twig "vendor/x-dep/$module/templates" -q; done
+say "lint:container и lint:twig чистые"
+
+# Шаг 4: таблицы. После миграций модулей схема Doctrine не предлагает изменений.
+php bin/console doctrine:migrations:migrate --no-interaction -q
+php bin/console doctrine:migrations:diff --namespace=DoctrineMigrations --no-interaction > /tmp/diff.txt 2>&1 || true
+grep -q 'No changes detected' /tmp/diff.txt || { cat /tmp/diff.txt >&2; echo 'Схема Doctrine расходится с миграциями модулей' >&2; exit 1; }
+say "Миграции применены, doctrine:migrations:diff пуст"
+
+if echo "$MODULES" | grep -q rag-bundle; then
+    mkdir -p src/Entity
+    cat > src/Entity/Article.php <<'PHP'
+<?php
+
+namespace App\Entity;
+
+use Doctrine\ORM\Mapping as ORM;
+use XDep\RagBundle\Attribute\Field;
+use XDep\RagBundle\Attribute\Knowledge;
+
+#[ORM\Entity]
+#[Knowledge('articles', 'Статьи')]
+class Article
+{
+    #[ORM\Id, ORM\GeneratedValue, ORM\Column]
+    public ?int $id = null;
+
+    #[ORM\Column(length: 255)]
+    #[Field(Field::TITLE)]
+    public string $title = '';
+
+    #[ORM\Column(type: 'text')]
+    #[Field]
+    public string $body = '';
+}
+PHP
+    php bin/console doctrine:migrations:diff --namespace=DoctrineMigrations --no-interaction -q
+    php bin/console doctrine:migrations:migrate --no-interaction -q
+    php bin/console dbal:run-sql "INSERT INTO article (title, body) VALUES ('Гарантийный ремонт', 'Ремонт по гарантии занимает до двух недель.')" -q
+    php bin/console xdep:rag:reindex | tee /tmp/reindex.txt
+    grep -q 'articles: записей 1, фрагментов 1' /tmp/reindex.txt
+    say "xdep:rag:reindex собрал источник проекта"
+fi
+
+# Шаг 5: ход диалога через фасад Conversation с хранилищем doctrine. Ключа нет — ответ шаблонный, а переписка записана.
+mkdir -p src/Command
+cat > src/Command/SmokeTurnCommand.php <<'PHP'
+<?php
+
+namespace App\Command;
+
+use Symfony\Component\Console\Attribute\AsCommand;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Output\OutputInterface;
+use XDep\AiBundle\Conversation\Conversation;
+use XDep\AiBundle\Conversation\ConversationStore;
+
+#[AsCommand(name: 'app:smoke-turn')]
+final class SmokeTurnCommand extends Command
+{
+    public function __construct(private readonly Conversation $conversation, private readonly ConversationStore $store)
+    {
+        parent::__construct();
+    }
+
+    protected function execute(InputInterface $input, OutputInterface $output): int
+    {
+        $reply = $this->conversation->reply('smoke-1', 'consultant', 'Здравствуйте! Где мой заказ?');
+        $stored = $this->store->load('smoke-1');
+        $output->writeln(sprintf('status=%s persisted=%s stored=%d', $reply->result->status, $reply->persisted ? 'yes' : 'no', \count($stored)));
+
+        return $reply->persisted && 2 === \count($stored) ? Command::SUCCESS : Command::FAILURE;
+    }
+}
+PHP
+php bin/console cache:clear -q
+php bin/console app:smoke-turn | tee /tmp/turn.txt
+grep -q 'persisted=yes stored=2' /tmp/turn.txt
+say "Conversation записал реплику и ответ в xdep_ai_message"
+php bin/console xdep:ai:conversations:purge --older-than-days=1 | grep -q 'Удалено сообщений: 0.'
+say "xdep:ai:conversations:purge работает"
+
+# Шаг 6: страницы настроек.
+(php -S 127.0.0.1:8099 -t public >/tmp/server.log 2>&1 &)
+for _ in $(seq 20); do curl -s -o /dev/null http://127.0.0.1:8099/ && break; sleep 0.5; done
+code() { curl -s -o /tmp/page.html -w '%{http_code}' "$@"; }
+status="$(code -u "admin:$admin_pass" http://127.0.0.1:8099/admin/ai/)"
+[ "$status" = 200 ] || { echo "Обзор настроек: $status" >&2; tail -5 /tmp/server.log >&2; grep -o '<title>[^<]*' /tmp/page.html >&2 || true; exit 1; }
+test "$(code http://127.0.0.1:8099/admin/ai/)" = 401
+test "$(code -u "user:$user_pass" http://127.0.0.1:8099/admin/ai/)" = 403
+if echo "$MODULES" | grep -q rag-bundle; then
+    status="$(code -u "admin:$admin_pass" http://127.0.0.1:8099/admin/ai/knowledge)"
+    [ "$status" = 200 ] || { echo "База знаний: $status" >&2; tail -5 /tmp/server.log >&2; grep -o '<title>[^<]*' /tmp/page.html >&2 || true; exit 1; }
+    grep -q '>Собран<' /tmp/page.html || { echo 'База знаний: источник не «Собран»:' >&2; sed -e 's/<[^>]*>/ /g' /tmp/page.html | tr -s ' \n' | grep -i -m3 -A2 'Статьи' >&2; exit 1; }
+fi
+say "Страницы настроек: 200 с ролью модуля, 401 без входа, 403 без роли"
+INSIDE
+)"
+echo "Проверка установки пройдена: Symfony $SYMFONY, ${modules[*]}."

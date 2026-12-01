@@ -1,0 +1,86 @@
+<details class="xa-overview-disclosure"{% if open_history %} open{% endif %}>
+    <summary>{{ pardon_subject ? 'История сбросов собеседника' : (change_tool ? 'История переключений инструмента' : 'История изменений') }}</summary>
+    <div>
+        <p class="xa-muted xa-small" id="overview-changes" tabindex="-1"{% if open_history %} autofocus{% endif %}>Страница {{ change_page }}. Сначала новые записи.</p>
+        {% if pardon_subject %}
+            <p>Метка собеседника <code>{{ pardon_subject }}</code></p>
+            <nav class="xa-section-nav xa-small" aria-label="История сбросов">
+                <a href="{{ path('xdep_ai_admin_violations', {status: 'history', subject: pardon_subject}) }}">Метки собеседника</a>
+                <a href="{{ path('xdep_ai_admin_overview', {changes: 1, _fragment: 'overview-changes'}) }}">Все изменения</a>
+            </nav>
+        {% elseif change_tool %}
+            <p>Инструмент <code>{{ change_tool }}</code></p>
+            <nav class="xa-section-nav xa-small" aria-label="История инструмента">
+                {% for skill in skills|filter(item => change_tool in item.tools) %}
+                    <a href="{{ path('xdep_ai_admin_skill', {key: skill.key, _fragment: 'tool-' ~ change_tool ~ '-body'}) }}">{{ skill.title }}</a>
+                {% endfor %}
+                <a href="{{ path('xdep_ai_admin_overview', {changes: 1, _fragment: 'overview-changes'}) }}">Все изменения</a>
+            </nav>
+        {% endif %}
+        {% if changes is null %}
+            <p class="xa-note warn xa-small">История временно недоступна. Подробности в логе приложения.</p>
+        {% elseif changes is empty %}
+            <p class="xa-muted">{{ change_page > 1 ? 'На этой странице нет записей.' : (pardon_subject ? 'Для этой метки сбросов ещё не было.' : (change_tool ? 'Этот инструмент ещё не переключали.' : 'История изменений пока пуста.')) }}</p>
+        {% else %}
+            <div class="xa-scroll xa-records-scroll" tabindex="0" role="region" aria-label="История изменений">
+                <table class="xa-records" role="table">
+                    <thead role="rowgroup"><tr role="row">
+                        <th scope="col" role="columnheader">Изменение</th>
+                        <th scope="col" role="columnheader">Когда</th>
+                        <th scope="col" role="columnheader">Автор</th>
+                        <th scope="col" role="columnheader">Причина</th>
+                    </tr></thead>
+                    <tbody role="rowgroup">
+                    {% for change in changes %}
+                        <tr role="row">
+                            <th scope="row" role="rowheader" class="xa-record-wide">
+                                {% if change.scope == 'ai' %}
+                                    <a href="#overview-state">Ответы ИИ</a>
+                                {% elseif change.scope == 'budget' %}
+                                    <a href="#budget">Бюджет</a>
+                                {% elseif change.scope starts with 'skill:' %}
+                                    {% set key = change.scope|slice(6) %}
+                                    {% if skills[key] is defined %}
+                                        <a href="{{ path('xdep_ai_admin_skill', {key: key}) }}">{{ skills[key].title }}</a>
+                                    {% else %}
+                                        Архивный навык <code class="xa-small xa-muted">{{ archived_skill_refs[change.scope] }}</code>
+                                    {% endif %}
+                                {% elseif change.scope starts with 'tool:' %}
+                                    {% set tool = change.scope|slice(5) %}
+                                    {% set owner = skills|filter(item => tool in item.tools)|first %}
+                                    {% if owner %}<a href="{{ path('xdep_ai_admin_skill', {key: owner.key, _fragment: 'tool-' ~ tool ~ '-body'}) }}">Инструмент <code>{{ tool }}</code></a>
+                                    {% else %}Инструмент <code>{{ tool }}</code>{% endif %}
+                                {% elseif change.scope starts with 'person:' %}
+                                    Собеседник <code>{{ change.scope|slice(7) }}</code>
+                                {% else %}
+                                    {{ change.scope }}
+                                {% endif %}
+                                <span class="xa-muted xa-small xa-overview-history-action">
+                                    {% if change.action == 'pardon' %}Сброс нарушений
+                                    {% elseif change.scope == 'budget' and change.action == 'off' %}Пауза по бюджету
+                                    {% elseif change.action == 'settings' %}Изменены настройки
+                                    {% else %}{{ change.action|xdep_ai_label }}{% endif %}
+                                </span>
+                            </th>
+                            <td role="cell" class="xa-small xa-overview-history-time">
+                                <span class="xa-record-label" aria-hidden="true" hidden>Когда</span>
+                                <time datetime="{{ change.createdAt|date('c') }}"><span>{{ change.createdAt|date('d.m.Y') }}</span> <span>{{ change.createdAt|date('H:i:s T') }}</span></time>
+                            </td>
+                            <td role="cell"><span class="xa-record-label" aria-hidden="true" hidden>Автор</span>{{ change.author }}</td>
+                            <td role="cell" class="xa-record-wide"><span class="xa-record-label" aria-hidden="true" hidden>Причина</span>{{ change.reason }}</td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endif %}
+        {% if change_page > 1 or has_older_changes %}
+            <nav class="xa-row xa-small" aria-label="Страницы истории изменений">
+                {% set history_query = {_fragment: 'overview-changes', changes_until: change_head}|merge(pardon_subject ? {pardon_subject: pardon_subject} : (change_tool ? {change_tool: change_tool} : {})) %}
+                {% if change_page > 1 %}<a href="{{ path('xdep_ai_admin_overview', history_query|merge({changes: change_page - 1})) }}" rel="prev">Новее</a>{% endif %}
+                {% if has_older_changes %}<a href="{{ path('xdep_ai_admin_overview', history_query|merge({changes: change_page + 1})) }}" rel="next">Старее</a>{% endif %}
+                {% if change_page > 1 and (changes is empty or changes is null) %}<a href="{{ path('xdep_ai_admin_overview', history_query|merge({changes: 1, changes_until: null})) }}">К последним записям</a>{% endif %}
+            </nav>
+        {% endif %}
+    </div>
+</details>

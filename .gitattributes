@@ -1,0 +1,11 @@
+# В архив пакета (Packagist, composer install --prefer-dist) идёт только то, что нужно проекту.
+/.github              export-ignore
+/tests                export-ignore
+/tools                export-ignore
+/.gitattributes       export-ignore
+/.gitignore           export-ignore
+/.php-cs-fixer.dist.php export-ignore
+/phpstan.dist.neon    export-ignore
+/phpunit.dist.xml     export-ignore
+/Makefile             export-ignore
+/CONTRIBUTING.md      export-ignore

@@ -1,0 +1,18 @@
+#!/bin/sh
+# Состав архива пакета: ровно то, что git archive отдаст Packagist по export-ignore из .gitattributes
+# (с учётом незакоммиченных правок отслеживаемых файлов). Лишнее в архиве — ошибка.
+set -eu
+cd "$(dirname "$0")/.."
+allowed='^(src/|config/|templates/|migrations/|translations/|docs/|README\.md$|LICENSE$|CHANGELOG\.md$|UPGRADE\.md$|SECURITY\.md$|composer\.json$)'
+tree=$(git stash create 2>/dev/null || true)
+shipped=$(git archive --worktree-attributes "${tree:-HEAD}" | tar -t | grep -v '/$')
+extra=$(echo "$shipped" | grep -vE "$allowed" || true)
+if [ -n "$extra" ]; then
+    echo "В архив пакета попадут лишние файлы:"; echo "$extra" | sed 's/^/  /'; exit 1
+fi
+missing=""
+for required in LICENSE CHANGELOG.md SECURITY.md UPGRADE.md README.md composer.json; do
+    echo "$shipped" | grep -qx "$required" || missing="$missing $required"
+done
+[ -z "$missing" ] || { echo "В архиве нет:$missing" >&2; exit 1; }
+echo "Архив: $(echo "$shipped" | wc -l) файлов, лишнего нет."

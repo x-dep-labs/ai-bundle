@@ -1,0 +1,170 @@
+{% extends '@XDepAi/admin/layout.html.twig' %}
+
+{% macro pages(filter, through_id, more, title) %}
+    {% set range = through_id ? {through: through_id} : {} %}
+    <nav class="xa-pager xa-journal-pager xa-small" aria-label="{{ title }}">
+        {% if filter.page > 1 %}<a href="{{ path('xdep_ai_admin_journal', filter.toQuery(filter.page - 1)|merge(range)|merge({_fragment: 'journal-results'})) }}" rel="prev">Новее</a>{% endif %}
+        <span aria-current="page">Страница {{ filter.page }}</span>
+        {% if more %}<a href="{{ path('xdep_ai_admin_journal', filter.toQuery(filter.page + 1)|merge(range)|merge({_fragment: 'journal-results'})) }}" rel="next">Старее</a>{% endif %}
+        {% if filter.throughId or filter.page > 1 %}<a href="{{ path('xdep_ai_admin_journal', filter.toQuery(1, false)|merge({_fragment: 'journal-results'})) }}">К последним записям</a>{% endif %}
+    </nav>
+{% endmacro %}
+
+{% block title %}Журнал · Настройки ИИ{% endblock %}
+
+{% block page_styles %}
+    .xa-calls-list { position: relative; max-block-size: min(40rem, 62vh); overflow: auto; }
+    .xa-journal-results { container-type: inline-size; }
+    .xa-journal-results .xa-calls-table { min-inline-size: 0; }
+    .xa-journal-results .xa-calls-table code { overflow-wrap: anywhere; }
+    .xa-journal-results .xa-calls-table :is(th, td).num { white-space: normal; }
+    .xa-journal-results .xa-calls-table td:nth-child(2) { min-inline-size: 7rem; }
+    @media (min-width: 85rem) and (min-height: 68rem) {
+        .xa-calls-list { max-block-size: clamp(40rem, 64dvh, 62rem); }
+    }
+    @media (min-width: 110rem) {
+        .xa-calls-table thead th:nth-child(2) { inline-size: 11rem; }
+    }
+    .xa-calls-list thead th { position: sticky; inset-block-start: 0; z-index: 1; border-block-end: 0; box-shadow: 0 1px var(--line); }
+    .xa-journal-pager { margin-block: var(--space-2); }
+    .xa-journal-pager a, .xa-journal-disclosure summary, .xa-journal-extra summary { min-block-size: 2.75rem; align-content: center; }
+    .xa-journal-disclosure > search { display: block; }
+    .xa-journal-disclosure > search, .xa-journal-extra > .xa-fields { margin-block-start: var(--space-3); }
+    .xa-journal-extra { margin-block-start: var(--space-4); padding-block-start: var(--space-2); border-block-start: 1px solid var(--line); }
+    .xa-call-turn-link { display: block; }
+    @container (max-width: 51rem) {
+        .xa-calls-list { max-block-size: none; }
+        .xa-calls-list thead th { position: static; }
+        .xa-journal-results .xa-calls-table td:nth-child(2) { min-inline-size: 0; }
+        .xa-call-turn-link, .xa-call-turn-link a { display: inline-flex; align-items: center; min-block-size: 2.75rem; }
+        .xa-call-turn-link { margin-inline-start: var(--space-2); }
+    }
+    @container (38rem < width <= 51rem) {
+        .xa-calls-table, .xa-calls-table tbody { display: block; }
+        .xa-calls-table thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+        .xa-calls-table tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); padding-block: var(--space-4); border-block-end: 1px solid var(--line); }
+        .xa-calls-table tbody tr:last-child { border-block-end: 0; }
+        .xa-calls-table tbody tr > * { min-inline-size: 0; padding: 0; border: 0; }
+        .xa-calls-table .num { text-align: start; }
+        .xa-calls-table .xa-record-wide { grid-column: 1 / -1; }
+        .xa-calls-table .xa-record-label { display: block; margin-block-end: var(--space-1); color: var(--muted); font-size: .8125rem; }
+    }
+    @media (max-width: 34rem) {
+        .xa-journal-filters .xa-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .xa-journal-subject { grid-column: 1 / -1; }
+        .xa-journal-filters input[type=date] { padding-inline: var(--space-2); }
+        .xa-journal-filters input, .xa-journal-filters select, .xa-journal-filters button { min-block-size: 2.75rem; }
+    }
+{% endblock %}
+
+{% block content %}
+<header class="xa-page-header">
+    <h1>Журнал вызовов</h1>
+    <p class="xa-lead">Обращения к провайдеру и отказы шлюза. Тексты запросов и ответов в журнал не пишутся.</p>
+</header>
+
+{% for error in filter.errors %}<p class="xa-flash error" role="alert">{{ error }}</p>{% endfor %}
+{% set extra_open = filter.model != '' or filter.role != '' or filter.settingsVersion is not null or filter.reason != '' or filter.subject != '' or filter.billing != '' %}
+
+<details class="xa-card xa-journal-disclosure"{% if filtered or filter.errors %} open{% endif %}>
+    <summary id="journal-filters">{{ filtered ? 'Фильтры применены' : 'Фильтры' }}</summary>
+    <search class="xa-journal-filters" aria-labelledby="journal-filters">
+        <form method="get" action="{{ path('xdep_ai_admin_journal', {_fragment: 'journal-results'}) }}">
+            <div class="xa-fields">
+                <div>
+                    <label for="f-skill">Навык</label>
+                    <select id="f-skill" name="skill">
+                        <option value="">Все навыки</option>
+                        {% if filter.skill != '' and skills[filter.skill] is not defined %}<option value="{{ filter.skill }}" selected>Архивный или неизвестный навык</option>{% endif %}
+                        {% for key, skill in skills %}<option value="{{ key }}"{% if filter.skill == key %} selected{% endif %}>{{ skill.title }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label for="f-outcome">Исход</label>
+                    <select id="f-outcome" name="outcome">
+                        <option value="">Любой</option>
+                        {% for outcome in outcomes %}<option value="{{ outcome }}"{% if filter.outcome == outcome %} selected{% endif %}>{{ outcome|xdep_ai_label }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="xa-journal-subject">
+                    <label for="f-caller">Собеседники</label>
+                    <select id="f-caller" name="caller">
+                        <option value="">Все группы</option>
+                        {% for value, title in {users: 'Клиенты и гости', person: 'Клиенты', guest: 'Гости', eval: 'Эталонные прогоны'} %}
+                            <option value="{{ value }}"{% if filter.caller == value %} selected{% endif %}>{{ title }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label for="f-from">С даты</label>
+                    <input type="date" id="f-from" name="from" value="{{ filter.from ? filter.from.format('Y-m-d') }}">
+                </div>
+                <div>
+                    <label for="f-to">По дату включительно</label>
+                    <input type="date" id="f-to" name="to" value="{{ filter.to ? filter.to.format('Y-m-d') }}">
+                </div>
+            </div>
+            <details class="xa-journal-extra"{% if extra_open %} open{% endif %}>
+                <summary>Роль, модель, версия и другие условия</summary>
+                <div class="xa-fields">
+                    <div>
+                        <label for="f-role">Роль модели</label>
+                        <select id="f-role" name="role">
+                            <option value="">Все роли</option>
+                            {% for value, title in {chat: 'Ответ в чате', classifier: 'Проверка запроса', image: 'Изображение'} %}
+                                <option value="{{ value }}"{% if filter.role == value %} selected{% endif %}>{{ title }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label for="f-model">Запрошенная модель</label>
+                        <input id="f-model" name="model" maxlength="128" value="{{ filter.model }}" autocapitalize="none" spellcheck="false">
+                    </div>
+                    <div>
+                        <label for="f-version">Версия настроек</label>
+                        <input id="f-version" name="settings_version" inputmode="numeric" pattern="[0-9]{1,10}" value="{{ filter.settingsVersion }}">
+                    </div>
+                    <div>
+                        <label for="f-billing">Стоимость</label>
+                        <select id="f-billing" name="billing">
+                            <option value="">Любое состояние</option>
+                            {% for value, title in billing_states %}<option value="{{ value }}"{% if filter.billing == value %} selected{% endif %}>{{ title }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    <div class="xa-journal-subject">
+                        <label for="f-subject">Точная метка собеседника</label>
+                        <input id="f-subject" name="subject" maxlength="64" value="{{ filter.subject }}" autocapitalize="none" autocomplete="off" spellcheck="false">
+                    </div>
+                    <div class="xa-journal-subject">
+                        <label for="f-reason">Код причины</label>
+                        <input id="f-reason" name="reason" maxlength="64" value="{{ filter.reason }}" aria-describedby="f-reason-hint" autocapitalize="none" spellcheck="false">
+                        <p class="xa-small xa-muted" id="f-reason-hint">{{ filter.reason ? filter.reason|xdep_ai_label : 'Без выбранного исхода поиск по коду охватывает отказы шлюза.' }}</p>
+                    </div>
+                </div>
+            </details>
+            <div class="xa-row">
+                <button type="submit">Применить фильтры</button>
+                {% if filtered or filter.errors %}<a href="{{ path('xdep_ai_admin_journal') }}">Сбросить фильтры</a>{% endif %}
+            </div>
+        </form>
+    </search>
+</details>
+
+<section class="xa-card xa-journal-results" aria-labelledby="journal-results">
+    <h2 id="journal-results" tabindex="-1">Вызовы</h2>
+    {% if failed %}
+        <p class="xa-note warn" role="status">Не удалось прочитать журнал. Обновите страницу.</p>
+    {% elseif not has_calls %}
+        <p class="xa-note">Вызовов ещё не было.</p>
+    {% elseif calls is empty %}
+        <p class="xa-note">{{ filter.page > 1 ? 'На этой странице вызовов нет.' : 'По этим условиям вызовов нет.' }}
+            {% if filter.page > 1 %}<a href="{{ path('xdep_ai_admin_journal', filter.toQuery(1, false)|merge({_fragment: 'journal-results'})) }}">К последним записям</a>{% endif %}</p>
+    {% else %}
+        <p class="xa-small xa-muted">На странице записей {{ calls|length }}. Сначала новые. Время {{ 'now'|date('T') }}.</p>
+        {{ _self.pages(filter, through_id, more, 'Страницы журнала в начале списка') }}
+        {% set journal_query = filter.toQuery()|merge(through_id ? {through: through_id} : {}) %}
+        {% include '@XDepAi/admin/_calls.html.twig' with {calls: calls, skills: skills, heading: 'journal-results', journal_query: journal_query} only %}
+        {% if filter.page > 1 or more %}{{ _self.pages(filter, through_id, more, 'Страницы журнала в конце списка') }}{% endif %}
+    {% endif %}
+</section>
+{% endblock %}

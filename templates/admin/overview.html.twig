@@ -1,0 +1,466 @@
+{% extends '@XDepAi/admin/layout.html.twig' %}
+
+{% block title %}Общее · Настройки ИИ{% endblock %}
+
+{% block page_styles %}
+.xa-overview { display: grid; gap: var(--space-5); }
+.xa-overview > .xa-card { margin-block: 0; }
+.xa-overview-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-3); }
+.xa-overview-heading h1 { margin-block-end: 0; }
+.xa-overview-controls { display: grid; gap: var(--space-5); }
+.xa-overview-controls > section { min-inline-size: 0; }
+.xa-overview-controls > section + section { border-block-start: 1px solid var(--line); padding-block-start: var(--space-5); }
+.xa-overview-controls > section > :last-child { margin-block-end: 0; }
+.xa-overview-controls h2 { margin-block-end: var(--space-2); }
+.xa-overview-controls h2 + p { margin-block-start: 0; }
+.xa-overview-provider-check { align-items: center; }
+.xa-provider-state { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); }
+.xa-provider-details { margin-block: var(--space-3); }
+.xa-provider-details dd { font-variant-numeric: tabular-nums; }
+.xa-overview-provider-check button[aria-disabled="true"] { cursor: wait; opacity: .6; }
+#ai-switch-action { padding-block: 2px; }
+@media (pointer: coarse) {
+    #ai-switch-action { min-block-size: 44px; align-content: center; }
+    .xa-overview-provider-check button { min-block-size: 44px; }
+    .xa-overview-skill-link { min-block-size: 44px; }
+}
+.xa-overview-costs { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
+.xa-overview-costs dt { font-size: .875rem; }
+.xa-overview-costs dd { margin-block-start: 2px; font-size: 1.125rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.xa-overview-budget-heading { display: grid; gap: var(--space-3) var(--space-6); align-items: start; margin-block-end: var(--space-4); }
+.xa-overview-budget-heading h2 { margin-block-end: 0; }
+.xa-overview-budget-options { margin-block-start: var(--space-4); }
+#budget-form { margin-block: var(--space-4); }
+.xa-overview-disclosure { border-block-start: 1px solid var(--line); }
+.xa-overview-disclosure > summary { padding-block: var(--space-3); }
+.xa-overview-disclosure > div { padding-block-end: var(--space-3); }
+.xa-overview-disclosure:last-child > div { padding-block-end: 0; }
+.xa-overview-budget-form { display: grid; gap: var(--space-5); }
+.xa-overview-budget-form fieldset { margin: 0; border: 0; min-inline-size: 0; padding: 0; }
+.xa-overview-budget-form legend { padding: 0; font-weight: 650; }
+.xa-overview-budget-form fieldset p { margin-block: var(--space-2) var(--space-3); }
+.xa-overview-budget-form fieldset p:last-child { margin-block-end: 0; }
+.xa-overview-budget-form input[id^="share_"] { scroll-margin-block-start: 9rem; }
+.xa-overview-budget-form > .xa-row { margin-block-start: 0; }
+.xa-overview-skill-state { min-inline-size: 9rem; }
+.xa-overview-skill-state > p { margin-block: var(--space-1) 0; }
+.xa-overview-skill-description { max-inline-size: 68ch; }
+.xa-overview-skill-key { display: block; margin-block-start: var(--space-1); font-weight: 400; }
+.xa-overview-skill-link { display: inline-flex; align-items: center; }
+@container (width > 38rem) {
+    .xa-overview-skill-name { inline-size: 11rem; }
+    .xa-overview-skill-state { inline-size: 12rem; }
+}
+.xa-overview-spend-details { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); }
+.xa-overview-chart { container: spend-chart / inline-size; margin-block: var(--space-3); }
+.xa-overview-chart .xa-chart { max-inline-size: 100%; }
+.xa-overview-chart .xa-chart-compact { display: none; }
+.xa-overview-chart .xa-chart-compact text { font-size: 14px; }
+.xa-overview-chart-legend { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-1) var(--space-4); }
+.xa-overview-chart-legend .xa-overview-limit-key::before { display: inline-block; content: ''; inline-size: 1.5em; border-block-start: 2px dashed var(--bad); margin-inline-end: var(--space-2); vertical-align: .25em; }
+@container spend-chart (max-width: 36rem) {
+    .xa-overview-chart .xa-chart-wide { display: none; }
+    .xa-overview-chart .xa-chart-compact { display: block; max-inline-size: 26rem; }
+}
+.xa-overview-audiences { container: overview-audiences / inline-size; }
+.xa-overview-who { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5) var(--space-6); align-items: start; }
+.xa-overview-who > div { min-inline-size: 0; }
+.xa-overview-who h3 { margin-block: 0 var(--space-2); font-size: .9375rem; }
+.xa-overview-who a { white-space: nowrap; }
+.xa-overview-who-pending { display: block; margin-block-start: var(--space-1); }
+.xa-classifier-config { max-inline-size: 40rem; margin-block: var(--space-3); }
+.xa-classifier-metrics { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); gap: var(--space-2) var(--space-4); margin-block: var(--space-3); }
+.xa-classifier-metrics dt { font-size: .875rem; }
+.xa-classifier-metrics dd { font-weight: 650; font-variant-numeric: tabular-nums; }
+.xa-overview-history-action { display: block; margin-block-start: var(--space-1); font-weight: 400; }
+.xa-overview-history-time time > span { white-space: nowrap; }
+.xa-overview-model-catalog thead .num { white-space: normal; }
+@container overview-audiences (inline-size >= 78rem) {
+    .xa-overview-who { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 32rem) {
+    .xa-overview-costs dd { font-size: 1rem; }
+}
+@media (min-width: 62rem) {
+    .xa-overview-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-6); }
+    .xa-overview-controls > section + section { border-block-start: 0; padding-block-start: 0; border-inline-start: 1px solid var(--line); padding-inline-start: var(--space-6); }
+    .xa-overview-budget-heading { grid-template-columns: minmax(10rem, 1fr) minmax(27rem, 2fr); }
+}
+{% endblock %}
+
+{% block content %}
+{% set draft = app.flashes('xdep_ai_budget_draft')|first %}
+{% set budget_at_limit = (budget.rows|filter(row => row.state == 'exhausted')) is not empty %}
+{% set budget_unavailable = not budget.settings_known or (budget.is_set and not budget.usage_known) %}
+{% set last_key_rejected = provider_check and provider_check.status in [401, 403] %}
+{% set enabled_skills = skill_states|filter(item => item.enabled) %}
+{% set model_ready_skills = enabled_skills|filter((item, key) => skill_model_ready[key]) %}
+{% set blocked_shares = skill_budgets|filter(share => share.stopped or (share.rows|filter(row => row.state == 'exhausted')) is not empty) %}
+{% set skills_without_share_block = model_ready_skills|filter((item, key) => blocked_shares[key] is not defined) %}
+{% set shares_unavailable = skills_without_share_block is not empty and (skills_without_share_block|filter((item, key) => skill_budgets[key] is not defined or skill_budgets[key].usage_known)) is empty %}
+{% set blockers = [] %}
+{% if budget.settings_known and not budget.is_set %}
+    {% set blockers = blockers|merge([{text: 'Задайте бюджет', href: '#budget'}]) %}
+{% elseif budget.stopped %}
+    {% set blockers = blockers|merge([{text: 'Пауза по бюджету', href: '#budget-pause'}]) %}
+{% endif %}
+{% if not has_key %}
+    {% set blockers = blockers|merge([{text: 'Задайте ключ AITunnel', href: '#overview-provider'}]) %}
+{% endif %}
+{% if skills is empty %}
+    {% set blockers = blockers|merge([{text: 'Настройте хотя бы один навык', href: '#overview-skills'}]) %}
+{% elseif enabled_skills is empty %}
+    {% set blockers = blockers|merge([{text: 'Включите хотя бы один навык', href: '#overview-skills'}]) %}
+{% elseif model_ready_skills is empty %}
+    {% set blockers = blockers|merge([{text: 'Выберите чат-модель для включённого навыка', href: '#overview-skills'}]) %}
+{% elseif skills_without_share_block is empty %}
+    {% set blockers = blockers|merge([{text: 'По долям бюджета приостановлены все готовые навыки', href: '#overview-skills'}]) %}
+{% endif %}
+<header class="xa-page-header xa-overview-heading">
+    <h1>Общее</h1>
+    {% if skills %}<a href="#overview-skills" class="xa-overview-skill-link xa-small">К списку навыков</a>{% endif %}
+</header>
+
+<div class="xa-overview">
+    <div class="xa-card xa-overview-controls">
+        <section aria-labelledby="overview-state">
+            <h2 id="overview-state">Ответы ИИ</h2>
+            {% set status = 'Новые вызовы разрешены' %}
+            {% if not state.enabled %}{% set status = 'Остановлены вручную' %}
+            {% elseif blockers %}{% set status = 'Приостановлены' %}
+            {% elseif budget_at_limit %}{% set status = 'Достигнут предел бюджета' %}
+            {% elseif budget_unavailable or shares_unavailable %}{% set status = 'Бюджет требует проверки' %}
+            {% elseif last_key_rejected %}{% set status = 'Ключ требует проверки' %}{% endif %}
+            {% include '@XDepAi/admin/_switch.html.twig' with {
+                scope: 'ai', state: state, what: 'ИИ', status: status, blockers: blockers, budget_at_limit: budget_at_limit and not budget.stopped,
+                uncertain: budget_unavailable or shares_unavailable or last_key_rejected,
+                feedback: app.flashes('xdep_ai_global_switch')|first
+            } only %}
+            {% if budget_unavailable %}
+                <p class="xa-small xa-muted"><a href="#budget-availability">Данные общего бюджета временно недоступны</a>.</p>
+            {% elseif shares_unavailable %}
+                <p class="xa-small xa-muted"><a href="#overview-skills">Остатки по долям готовых навыков временно недоступны</a>.</p>
+            {% endif %}
+            {% if last_key_rejected %}
+                <p class="xa-small xa-muted"><a href="#provider-check-result">AITunnel отклонил ключ при последней проверке</a>.</p>
+            {% endif %}
+        </section>
+
+        {% include '@XDepAi/admin/_provider.html.twig' with {
+            has_key: has_key, check: provider_check, panel_url: panel_url|default(null),
+            just_checked: app.flashes('xdep_ai_check') is not empty
+        } only %}
+    </div>
+
+    <section class="xa-card" id="budget" aria-labelledby="overview-budget">
+        {% set budget_saved = app.flashes('xdep_ai_budget_saved') is not empty %}
+        {% set reconciliation = app.flashes('xdep_ai_budget_reconcile')|first %}
+        {% set has_budget_pause = budget.stopped or budget.guests.state == 'stop' or skill_budgets|filter(item => item.stopped) %}
+        <div class="xa-overview-budget-heading">
+            <h2 id="overview-budget">Бюджет</h2>
+            <dl class="xa-overview-costs">
+                {% for period, label in {today: 'Сегодня', week: 'За 7 дней', month: 'За 30 дней'} %}
+                    <div>
+                        <dt>Списано {{ label|lower }}</dt>
+                        <dd>{{ spend is null ? '—' : (spend[period].cost_micro_rub ?? 0)|xdep_ai_rub }}</dd>
+                    </div>
+                {% endfor %}
+            </dl>
+        </div>
+        {% if spend is null %}<p class="xa-muted xa-small">Списания временно недоступны.</p>{% endif %}
+
+        {% if budget_saved %}
+            <p class="xa-flash ok" role="status" id="budget-save-result" tabindex="-1" autofocus>
+                Бюджет сохранён.
+                {% if budget_focus is not null and budget.is_set %}
+                    {% set saved_share = skill_budgets[budget_focus] ?? null %}
+                    {% if saved_share is null %}
+                        Для навыка действуют общие пределы.
+                    {% else %}
+                        Доля навыка — {{ budget.settings.shares[budget_focus] }} %.
+                        {% if saved_share.stopped %}По доле действует бюджетная пауза.
+                        {% elseif saved_share.rows|filter(row => row.state == 'exhausted') %}Списания и резерв уже достигли предела доли.
+                        {% elseif not saved_share.usage_known %}Остаток доли временно недоступен.{% endif %}
+                    {% endif %}
+                {% endif %}
+                {% if not budget.settings_known %}Проверка сохранённых пределов временно недоступна.
+                {% elseif not budget.is_set %}Без общего предела ответы с вызовом модели приостановлены.
+                {% elseif not state.enabled or blockers %}Другие ограничения видны в <a href="#overview-state">состоянии ответов ИИ</a>.
+                {% elseif budget_at_limit %}Расход и резерв уже достигли общего предела.
+                {% elseif budget_unavailable or shares_unavailable or last_key_rejected %}Причина для проверки указана в <a href="#overview-state">состоянии ответов ИИ</a>.
+                {% elseif budget_focus is null %}Новые пределы действуют со следующего вызова модели.{% endif %}
+                {% if budget_focus is not null %}<a href="{{ path('xdep_ai_admin_skill', {key: budget_focus, _fragment: 'skill-budget'}) }}">К бюджету навыка «{{ skills[budget_focus].title }}»</a>.{% endif %}
+            </p>
+        {% endif %}
+        {% if not budget.settings_known %}
+            <p class="xa-note warn" id="budget-availability">Пределы временно недоступны. Обновите страницу перед изменением бюджета.</p>
+        {% elseif not budget.is_set %}
+            <p class="xa-note error"><strong>Бюджет не задан — ИИ не отвечает.</strong> Пока не задан предел на день, неделю или месяц, навык даёт шаблонный ответ. Причина отказа записывается в журнал.
+                <a href="#budget-form">Задать бюджет</a>.</p>
+        {% elseif budget.stopped %}
+            <p class="xa-note error" id="budget-pause"><strong>ИИ остановлен по бюджету.</strong>
+                Очередной вызов не поместился в остаток. Пауза по общим пределам действует до
+                <time datetime="{{ budget.stopped_until|date('c') }}">{{ budget.stopped_until|date('d.m.Y H:i T') }}</time>.
+                Сохранение настроек бюджета снимет эту паузу раньше.</p>
+        {% elseif budget_at_limit %}
+            <p class="xa-note warn" id="budget-exhausted"><strong>Достигнут общий предел.</strong> Остаток для новых вызовов с резервом равен нулю.</p>
+        {% endif %}
+        {% if budget.from_config and budget.is_set %}
+            <p class="xa-small"><span class="xa-badge wait">Из конфигурации</span> Действует начальный бюджет из конфигурации проекта. Он запишется при первом вызове, либо его можно заменить здесь.</p>
+        {% endif %}
+        {% if budget.settings_known %}
+        <details class="xa-overview-disclosure" id="budget-form" {% if draft or not budget.is_set or budget_focus is not null %}open{% endif %}>
+            <summary>{{ budget.is_set ? 'Изменить бюджет' : 'Задать пределы' }}</summary>
+            <div>
+                {% if draft.error is defined %}<p class="xa-flash error" role="alert" id="budget-validation-error" tabindex="-1" autofocus>{{ draft.error }}</p>{% endif %}
+                <form method="post" action="{{ path('xdep_ai_admin_budget', budget_focus is null ? {} : {edit_share: budget_focus}) }}" class="xa-overview-budget-form"{% if draft.error is defined %} aria-describedby="budget-validation-error"{% endif %}>
+                    <input type="hidden" name="_token" value="{{ csrf_token('xdep_ai_admin') }}">
+                    <input type="hidden" name="revision" value="{{ draft.revision ?? budget_revision }}">
+                    <fieldset aria-describedby="overview-budget-limit-hint">
+                        <legend>Пределы расходов</legend>
+                        <p class="xa-muted xa-small" id="overview-budget-limit-hint">Пустое поле оставляет период без предела. На день, неделю или месяц нужно задать хотя бы один предел, чтобы ИИ отвечал.</p>
+                        <div class="xa-fields">
+                            {% set limit_labels = {day: 'На день', week: 'На неделю', month: 'На месяц'} %}
+                            {% for row in budget.rows %}
+                                <div>
+                                    <label for="budget_{{ row.period }}">{{ limit_labels[row.period] }}, ₽</label>
+                                    <input type="text" inputmode="decimal" id="budget_{{ row.period }}" name="limits[{{ row.period }}]" value="{{ draft.limits[row.period] ?? (row.limit is null ? '' : (row.limit / 1000000)|number_format(row.limit % 10000 == 0 ? 2 : 6, ',', '')) }}">
+                                </div>
+                            {% endfor %}
+                            <div>
+                                <label for="budget_guests">Все гости за день, ₽</label>
+                                <input type="text" inputmode="decimal" id="budget_guests" name="guests_day" value="{{ draft.guests_day ?? (budget.guests.limit is null ? '' : (budget.guests.limit / 1000000)|number_format(budget.guests.limit % 10000 == 0 ? 2 : 6, ',', '')) }}">
+                            </div>
+                            <div>
+                                <label for="budget_warn">Порог предупреждения, %</label>
+                                <input type="text" inputmode="numeric" pattern="0*[1-9][0-9]?" title="Целое число от 1 до 99" id="budget_warn" name="warn_percent" value="{{ draft.warn_percent ?? budget.settings.warnPercent ?? 80 }}" aria-describedby="overview-budget-warn-hint" required>
+                            </div>
+                        </div>
+                        <p class="xa-muted xa-small" id="overview-budget-warn-hint">Порог относится к общим пределам. При проверке учитываются расход и резерв очередного вызова. Куда приходят уведомления, задаёт проект.</p>
+                    </fieldset>
+                    {% if skills %}
+                        <fieldset>
+                            <legend>Доли навыков</legend>
+                            <p class="xa-muted xa-small" id="overview-budget-share-hint">Все навыки тратят общий бюджет. Доля задаёт верхний предел для навыка в каждом заданном периоде. Пустое поле оставляет навык под общими пределами.</p>
+                            <div class="xa-fields">
+                                {% for key, skill in skills %}
+                                    <div>
+                                        <label for="share_{{ key }}">{{ skill.title }}, %</label>
+                                        <input type="text" inputmode="numeric" pattern="0*(?:[1-9][0-9]?|100)" title="Целое число от 1 до 100" id="share_{{ key }}" name="shares[{{ key }}]" aria-describedby="overview-budget-share-hint" value="{{ draft.shares[key] ?? budget.settings.shares[key] ?? '' }}">
+                                    </div>
+                                {% endfor %}
+                            </div>
+                        </fieldset>
+                    {% endif %}
+                    {% if has_budget_pause %}
+                        <p class="xa-note warn xa-small">Сохранение снимет действующие паузы по бюджету. Уже учтённые суммы сохранятся. Новые вызовы будут проверяться по сохранённым пределам.</p>
+                    {% endif %}
+                    <div class="xa-row">
+                        <div class="grow">
+                            <label for="budget_reason">Причина изменения</label>
+                            <input type="text" id="budget_reason" name="reason" maxlength="400" value="{{ draft.reason ?? '' }}" required>
+                        </div>
+                        <button type="submit">Сохранить бюджет</button>
+                    </div>
+                </form>
+            </div>
+        </details>
+
+        {% include '@XDepAi/admin/_budget.html.twig' with {budget: budget} only %}
+        {% if not budget.usage_known %}
+            <p class="xa-note warn xa-small" id="budget-availability">Действующие пределы показаны. Занятое и остатки временно недоступны.</p>
+        {% elseif budget.rows[0].reserved is null %}
+            <p class="xa-note warn xa-small">Занятое показано по дневным итогам. Разбивка резерва временно недоступна.</p>
+        {% endif %}
+        <p class="xa-muted xa-small">«Занято» включает расход и резерв на вызовы без итоговой стоимости. «Осталось» — разница между пределом и занятым.
+            При паузе этот остаток недоступен для новых вызовов. Неделя начинается в понедельник.</p>
+        {% endif %}
+
+        {% if reconciliation %}
+            <div class="xa-note {{ reconciliation.left > 0 ? 'warn' : 'ok' }}" role="status" id="budget-reconcile-result" tabindex="-1" autofocus>
+                <strong>Результат этой сверки.</strong> Стоимость уточнена для {{ reconciliation.settled }}, ещё ждут данных {{ reconciliation.left }}, у провайдера не найдено {{ reconciliation.unseen }}.
+            </div>
+        {% endif %}
+        {% if awaiting_cost is null %}
+            <p class="xa-muted xa-small">Очередь сверки временно недоступна.</p>
+        {% elseif awaiting_cost > 0 %}
+            {% if has_key %}
+                <form method="post" action="{{ path('xdep_ai_admin_reconcile') }}" class="xa-row xa-overview-provider-check" id="budget-reconciliation" tabindex="-1" data-pending-message="Сверяем вызовы…">
+                    <input type="hidden" name="_token" value="{{ csrf_token('xdep_ai_admin') }}">
+                    <button type="submit" class="quiet" aria-describedby="budget-awaiting-cost">{{ reconcile_continues ? 'Сверить следующие вызовы' : 'Сверить с провайдером' }}</button>
+                    <span class="xa-muted xa-small" id="budget-awaiting-cost">
+                        <span data-idle-hint>Вызовы без итоговой стоимости <span class="xa-badge wait">{{ awaiting_cost }}</span>. За одну сверку обрабатывается до {{ reconcile_batch_size }} вызовов.</span>
+                        <span role="status" data-pending-status></span>
+                    </span>
+                </form>
+            {% else %}
+                <p class="xa-muted xa-small" id="budget-reconciliation" tabindex="-1">Вызовы без итоговой стоимости <span class="xa-badge wait">{{ awaiting_cost }}</span>. Для сверки <a href="#overview-provider">задайте ключ AITunnel</a>.</p>
+            {% endif %}
+        {% endif %}
+        {% if over_reserve > 0 %}
+            <p class="xa-note warn"><strong>{{ over_reserve }}</strong> вызовов за 30 дней обошлись дороже резерва. Поднимите цену модели в конфигурации проекта: резерв считается по ней.</p>
+        {% endif %}
+
+        {% if skill_budgets %}
+            <div class="xa-overview-budget-options">
+                <details class="xa-overview-disclosure">
+                    <summary>Занято по долям навыков</summary>
+                    <div>
+                        <div class="xa-scroll" tabindex="0" role="region" aria-label="Занято по долям навыков">
+                            <table>
+                                <thead><tr><th scope="col">Навык</th><th scope="col">Период</th><th scope="col" class="num">Занято</th><th scope="col" class="num">Доля предела</th><th scope="col" class="num">Осталось</th><th scope="col">Состояние</th></tr></thead>
+                                {% for key, sb in skill_budgets %}
+                                    {% set limit_rows = sb.rows|filter(row => row.limit is not null) %}
+                                    {% if limit_rows %}
+                                        <tbody>
+                                        {% for row in limit_rows %}
+                                            <tr>
+                                                {% if loop.first %}<th scope="rowgroup" rowspan="{{ limit_rows|length }}"><a href="{{ path('xdep_ai_admin_skill', {key: key, _fragment: 'skill-budget'}) }}">{{ skills[key].title ?? key }}</a> — {{ budget.settings.shares[key] }} %</th>{% endif %}
+                                                <th scope="row">{{ row.title|capitalize }}</th>
+                                                <td class="num">{{ row.spent is null ? '—' : row.spent|xdep_ai_rub(true) }}</td>
+                                                <td class="num">{{ row.limit|xdep_ai_rub(true) }}</td>
+                                                <td class="num">{{ row.remaining is null ? '—' : row.remaining|xdep_ai_rub(true) }}</td>
+                                                <td>{% if row.state == 'stop' %}<span class="xa-badge off">остановлено</span>
+                                                    {% elseif row.state == 'exhausted' %}<span class="xa-badge off">исчерпан</span>
+                                                    {% elseif row.state == 'warn' %}<span class="xa-badge wait">близко к пределу</span>
+                                                    {% elseif row.state == 'unknown' %}<span class="xa-badge wait">данные недоступны</span>
+                                                    {% else %}<span class="xa-badge on">в пределах</span>{% endif %}
+                                                    {% if row.percent is not null %}<span class="xa-small xa-budget-percent">{{ row.percent }} %</span>{% endif %}</td>
+                                            </tr>
+                                        {% endfor %}
+                                        </tbody>
+                                    {% endif %}
+                                {% endfor %}
+                            </table>
+                        </div>
+                    </div>
+                </details>
+            </div>
+        {% endif %}
+    </section>
+
+    <section class="xa-card" aria-labelledby="overview-skills">
+        <h2 id="overview-skills" tabindex="-1">Навыки</h2>
+        {% if skills is empty %}
+            <p class="xa-muted">Навыки не настроены. Добавьте их в конфигурацию проекта, чтобы здесь появились их настройки.</p>
+        {% else %}
+        {% set global_restriction = not state.enabled or budget.stopped or (budget.settings_known and not budget.is_set) or not has_key or budget_at_limit %}
+        {% if global_restriction %}
+            <p class="xa-note warn xa-small">
+                {% if not state.enabled %}<a href="#overview-state">Ручная пауза ИИ</a> действует на все навыки.
+                {% elseif budget.stopped %}<a href="#budget-pause">Пауза по общему бюджету</a> действует на все навыки.
+                {% elseif budget.settings_known and not budget.is_set %}<a href="#budget-form">Задайте общий бюджет</a>, чтобы разрешить вызовы моделей.
+                {% elseif not has_key %}<a href="#overview-provider">Задайте ключ AITunnel</a>, чтобы навыки могли обращаться к провайдеру.
+                {% else %}<a href="#budget-exhausted">Общий предел бюджета достигнут</a>. Остаток для вызовов с резервом равен нулю.{% endif %}
+            </p>
+        {% elseif budget_unavailable %}
+            <p class="xa-note warn xa-small"><a href="#budget-availability">Общий бюджет требует проверки</a>.</p>
+        {% elseif last_key_rejected %}
+            <p class="xa-note warn xa-small">AITunnel отклонил ключ при <a href="#provider-check-result">последней проверке</a> <time datetime="{{ provider_check.checked_at }}">{{ provider_check.checked_at|date('d.m.Y H:i T') }}</time>.</p>
+        {% endif %}
+        {% if budget.guests.state in ['stop', 'exhausted'] %}
+            <p class="xa-muted xa-small"><a href="#budget-guests-status">{{ budget.guests.state == 'stop' ? 'Пауза ответов гостям по дневному бюджету' : 'Дневной бюджет гостей исчерпан' }}</a>. Это касается всех навыков.</p>
+        {% endif %}
+        <div class="xa-scroll xa-records-scroll" tabindex="0" role="region" aria-labelledby="overview-skills">
+            <table class="xa-records" role="table">
+                <thead role="rowgroup">
+                    <tr role="row">
+                        <th class="xa-overview-skill-name" scope="col" role="columnheader">Навык</th>
+                        <th class="xa-overview-skill-state" scope="col" role="columnheader">Состояние навыка</th>
+                        <th scope="col" role="columnheader">Что делает</th>
+                    </tr>
+                </thead>
+                <tbody role="rowgroup">
+                {% for key, skill in skills %}
+                    {% set enabled = skill_states[key].enabled %}
+                    {% set share = skill_budgets[key] ?? null %}
+                    {% set share_stopped = share.stopped ?? [] %}
+                    {% set share_blocked = blocked_shares[key] is defined %}
+                    {% set share_unknown = share and not share.usage_known %}
+                    <tr role="row">
+                        <th scope="row" role="rowheader">
+                            <a href="{{ path('xdep_ai_admin_skill', {key: key}) }}" class="xa-overview-skill-link" aria-label="Настройки навыка {{ skill.title }}" aria-describedby="skill-key-{{ loop.index }}">{{ skill.title }}</a>
+                            <code class="xa-muted xa-small xa-overview-skill-key" id="skill-key-{{ loop.index }}">{{ key }}</code>
+                        </th>
+                        <td class="xa-overview-skill-state" role="cell">
+                            <span class="xa-badge {{ enabled ? (global_restriction or budget_unavailable or last_key_rejected or share_blocked or share_unknown or not skill_model_ready[key] ? '' : 'on') : 'off' }}">{{ enabled ? 'Включён' : 'Выключен' }}</span>
+                            {% if share_blocked %}
+                                <p class="xa-small"><a href="{{ path('xdep_ai_admin_skill', {key: key}) }}#skill-budget">{{ share_stopped ? 'Пауза по доле бюджета' : 'Доля бюджета исчерпана' }}</a></p>
+                            {% elseif share_unknown %}
+                                <p class="xa-small"><a href="{{ path('xdep_ai_admin_skill', {key: key}) }}#skill-budget">Остаток по доле недоступен</a></p>
+                            {% endif %}
+                            {% if not skill_model_ready[key] %}
+                                <p class="xa-small"><a href="{{ path('xdep_ai_admin_skill', {key: key}) }}#model">Чат-модель недоступна</a></p>
+                            {% endif %}
+                        </td>
+                        <td class="xa-record-wide" role="cell">
+                            {% if skill.description|trim %}<div class="xa-overview-skill-description">{{ skill.description }}</div>{% else %}<span class="xa-muted xa-small">Без описания</span>{% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+    </section>
+
+    <section class="xa-card" aria-labelledby="overview-spend">
+        <h2 id="overview-spend">Аналитика расходов</h2>
+        {% include '@XDepAi/admin/_budget_report.html.twig' with {report: budget_report, recorded: spend.month ?? null, can_reconcile: awaiting_cost > 0} only %}
+        <details class="xa-overview-disclosure">
+            <summary>Списания по навыкам и моделям</summary>
+            <div class="xa-overview-spend-details">
+                {% set attempts = {from: budget_report.from.month, to: budget_report.to, outcome: 'attempted'} %}
+                {% include '@XDepAi/admin/_spend.html.twig' with {rows: spend is null ? null : {'Все навыки': spend}, label: 'Все списания', base_query: attempts} only %}
+                <div>
+                    <h3>По навыкам</h3>
+                    {% include '@XDepAi/admin/_spend.html.twig' with {
+                        rows: spend_by_skill, skills: skills, archived: archived_skill_spend, label: 'Списания по навыкам', dimension: 'skill', base_query: attempts
+                    } only %}
+                </div>
+                <div>
+                    <h3>По запрошенным моделям</h3>
+                    {% include '@XDepAi/admin/_spend.html.twig' with {rows: spend_by_model, label: 'Списания по запрошенным моделям', dimension: 'model', base_query: attempts} only %}
+                </div>
+            </div>
+        </details>
+    </section>
+
+    <section class="xa-card" aria-labelledby="overview-config">
+        <h2 id="overview-config">Конфигурация и изменения</h2>
+        {% include '@XDepAi/admin/_classifier.html.twig' with {
+            classifier: classifier, models: models, skills: skills, verdicts: verdicts
+        } only %}
+        {% include '@XDepAi/admin/_model_catalog.html.twig' with {
+            models: models, model_query: {from: budget_report.from.month, to: budget_report.to, outcome: 'attempted'}
+        } only %}
+        {% include '@XDepAi/admin/_change_history.html.twig' with {
+            skills: skills, changes: changes, archived_skill_refs: archived_skill_refs, change_page: change_page, change_head: change_head,
+            has_older_changes: has_older_changes, open_history: open_history, pardon_subject: pardon_subject, change_tool: change_tool
+        } only %}
+    </section>
+</div>
+<script>
+    for (const form of document.querySelectorAll('form[data-pending-message]')) {
+        const button = form.querySelector('button[type="submit"]');
+        const idleHint = form.querySelector('[data-idle-hint]');
+        const status = form.querySelector('[data-pending-status]');
+
+        form.addEventListener('submit', (event) => {
+            if (button.getAttribute('aria-disabled') === 'true') {
+                event.preventDefault();
+                return;
+            }
+            button.setAttribute('aria-disabled', 'true');
+            idleHint.hidden = true;
+            status.textContent = form.dataset.pendingMessage;
+        });
+        window.addEventListener('pageshow', (event) => {
+            if (!event.persisted) return;
+            button.removeAttribute('aria-disabled');
+            idleHint.hidden = false;
+            status.textContent = '';
+        });
+    }
+</script>
+{% endblock %}
