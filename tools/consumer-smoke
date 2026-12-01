@@ -44,7 +44,9 @@ docker run --rm --user "$(id -u):$(id -g)" -e HOME=/home/check -e COMPOSER_HOME=
     -e SYMFONY="$SYMFONY" -e FROM="$FROM" -e VERSION="$VERSION" -e MODULES="${modules[*]}" \
     "$IMAGE" bash -euo pipefail -c "$(cat <<'INSIDE'
 say() { echo "   $*"; }
-composer create-project "symfony/skeleton:$SYMFONY.*" app --no-interaction --no-progress --quiet
+# Сетевые шаги Composer — до трёх попыток: тайм-аут до repo.packagist.org на раннере не ошибка установки.
+retry() { local n; for n in 1 2; do "$@" && return 0; echo "   попытка $n не удалась, повтор через 10 с" >&2; sleep 10; done; "$@"; }
+retry composer create-project "symfony/skeleton:$SYMFONY.*" app --no-interaction --no-progress --quiet
 cd app
 
 # Шаг установки 1 (docs/install.md): пакеты.
@@ -55,7 +57,7 @@ if [ "$FROM" = local ]; then
 fi
 require=""
 for module in $MODULES; do require="$require x-dep/$module:$VERSION"; done
-composer require $require --no-interaction --no-progress --quiet || composer require $require --no-interaction --no-progress
+retry composer require $require --no-interaction --no-progress --quiet
 for module in $MODULES; do
     test ! -L "vendor/x-dep/$module"
     test ! -e "vendor/x-dep/$module/tests" || { echo "В пакете $module есть tests/" >&2; exit 1; }
