@@ -58,11 +58,11 @@ final class SpendChart
             if ($isLast || (0 === $i % $labelInterval && $i < $count - 3)) {
                 $labels[] = [
                     'x' => (float) match (true) {
-                        0 === $i => $left, $isLast => $right, default => round($x + $slot / 2, 1)
+                        0 === $i => $left, $isLast => $right, default => round($x + $slot / 2, 1),
                     },
                     'label' => substr($day, 8, 2).'.'.substr($day, 5, 2),
                     'anchor' => match (true) {
-                        0 === $i => 'start', $isLast => 'end', default => 'middle'
+                        0 === $i => 'start', $isLast => 'end', default => 'middle',
                     },
                 ];
             }

@@ -30,7 +30,7 @@ validate:
 	$(PHP_BIN) -r '$$j = json_decode(file_get_contents("composer.json"), true); $$bad = array_intersect(["repositories", "minimum-stability", "version"], array_keys($$j)); if ($$bad) { fwrite(STDERR, "В опубликованном composer.json не место ключам: ".implode(", ", $$bad)."\n"); exit(1); }'
 
 cs:
-	$(PHP_BIN) tools/qa/vendor/bin/php-cs-fixer check --diff --show-progress=none
+	$(PHP_BIN) tools/qa/vendor/bin/php-cs-fixer check --diff --show-progress=none --using-cache=no
 
 cs-fix:
 	$(PHP_BIN) tools/qa/vendor/bin/php-cs-fixer fix --show-progress=none
