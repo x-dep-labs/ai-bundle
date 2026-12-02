@@ -10,6 +10,7 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
 use XDep\AiBundle\Entity\CallRecord;
 use XDep\AiBundle\Guard\Admission;
+use XDep\AiBundle\Image\Image;
 use XDep\AiBundle\Journal\CallJournal;
 use XDep\AiBundle\Skill\EffectiveSettings;
 use XDep\AiBundle\Skill\SkillRegistry;
@@ -59,6 +60,12 @@ final class AiTunnelGateway implements ModelGatewayInterface, LocalReplyPolicy
 
     public function complete(ChatRequest $request, ?CallListener $listener = null): ChatResponse
     {
+        if (self::images($request->messages) > Image::MAX_PER_CALL) {
+            // Прямой вызов шлюза в обход хода: ход столько картинок не собирает.
+            $this->journal->refused($request, 1, CallRefused::IMAGES_PER_CALL);
+
+            throw new CallRefused(CallRefused::IMAGES_PER_CALL);
+        }
         $payload = $this->payload($request);
         $reserve = $this->chatReserve($request);
 
@@ -121,7 +128,7 @@ final class AiTunnelGateway implements ModelGatewayInterface, LocalReplyPolicy
                 durationMs: $state->elapsedMs(),
                 firstTokenMs: $state->firstTokenMs,
                 attempts: $attempt,
-                payload: $payload,
+                payload: self::withoutImageData($payload),
                 costPending: $state->costUnknown(),
             );
         }
@@ -181,11 +188,56 @@ final class AiTunnelGateway implements ModelGatewayInterface, LocalReplyPolicy
 
     private function chatReserve(ChatRequest $request): int
     {
+        // Картинку провайдер считает по пикселям, а не по длине base64: её цена — image_tokens модели.
         return $this->models->reserveMicroRub(
             $request->model,
-            mb_strlen((string) json_encode([$request->messages, $request->tools], \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES)),
+            mb_strlen((string) json_encode(
+                [self::withoutImageData($request->messages), $request->tools, $request->responseFormat],
+                \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES,
+            )),
             $request->maxTokens,
+            self::images($request->messages),
         );
+    }
+
+    /**
+     * Сколько картинок в сообщениях запроса.
+     *
+     * @param list<array<string, mixed>> $messages
+     */
+    private static function images(array $messages): int
+    {
+        $count = 0;
+        foreach ($messages as $message) {
+            foreach (\is_array($message['content'] ?? null) ? $message['content'] : [] as $part) {
+                if (\is_array($part) && 'image_url' === ($part['type'] ?? null)) {
+                    ++$count;
+                }
+            }
+        }
+
+        return $count;
+    }
+
+    /**
+     * Копия сообщений (или всего запроса), где вместо байтов картинок стоит «[image]»: base64 не уходит в журнал,
+     * в ответ шлюза и в оценку длины запроса.
+     *
+     * @template T of array
+     *
+     * @param T $data
+     *
+     * @return T
+     */
+    private static function withoutImageData(array $data): array
+    {
+        array_walk_recursive($data, static function (mixed &$value, int|string $key): void {
+            if ('url' === $key && \is_string($value) && str_starts_with($value, 'data:image/')) {
+                $value = '[image]';
+            }
+        });
+
+        return $data;
     }
 
     private function refusal(Call $request): ?string
@@ -224,6 +276,12 @@ final class AiTunnelGateway implements ModelGatewayInterface, LocalReplyPolicy
         }
         if (null !== $request->temperature) {
             $payload['temperature'] = $request->temperature;
+        }
+        if (null !== $request->responseFormat) {
+            $payload['response_format'] = [
+                'type' => 'json_schema',
+                'json_schema' => ['name' => 'observation', 'strict' => true, 'schema' => $request->responseFormat],
+            ];
         }
         if ([] !== $request->tools) {
             $payload['tools'] = $request->tools;

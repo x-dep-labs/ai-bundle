@@ -10,7 +10,7 @@ namespace XDep\AiBundle\Gateway;
 final readonly class ModelCatalog
 {
     /**
-     * @param array<string, array{title?: string|null, roles?: list<string>, reasoning?: string|null, input_price?: float|int|null, output_price?: float|int|null}> $models
+     * @param array<string, array{title?: string|null, roles?: list<string>, reasoning?: string|null, input_price?: float|int|null, output_price?: float|int|null, image_tokens?: int|null}> $models
      */
     public function __construct(private array $models)
     {
@@ -36,21 +36,31 @@ final readonly class ModelCatalog
     }
 
     /**
+     * Сколько входных токенов отложить под одну картинку. 0 — модель картинок не принимает или их цена не задана.
+     */
+    public function imageTokens(string $id): int
+    {
+        return (int) ($this->models[$id]['image_tokens'] ?? 0);
+    }
+
+    /**
      * Сколько отложить под вызов, в миллионных долях рубля: верхняя граница его стоимости.
      *
      * Цена в каталоге — рубли за миллион токенов, то есть миллионные доли рубля за токен. Числа входных токенов
      * до вызова никто не знает, поэтому каждый знак запроса считается токеном: у русского текста токенов меньше,
-     * чем знаков, так что оценка сверху. Выход считается по потолку ответа целиком.
+     * чем знаков, так что оценка сверху. Выход считается по потолку ответа целиком. Каждая картинка добавляет
+     * к входу {@see imageTokens()} токенов.
      */
-    public function reserveMicroRub(string $id, int $inputChars, int $maxOutputTokens): int
+    public function reserveMicroRub(string $id, int $inputChars, int $maxOutputTokens, int $images = 0): int
     {
         $model = $this->models[$id] ?? [];
+        $input = $inputChars + $images * $this->imageTokens($id);
 
-        return (int) ceil($inputChars * (float) ($model['input_price'] ?? 0) + $maxOutputTokens * (float) ($model['output_price'] ?? 0));
+        return (int) ceil($input * (float) ($model['input_price'] ?? 0) + $maxOutputTokens * (float) ($model['output_price'] ?? 0));
     }
 
     /**
-     * @return array<string, array{title: string, roles: list<string>, reasoning: string|null, input_price: float, output_price: float}>
+     * @return array<string, array{title: string, roles: list<string>, reasoning: string|null, input_price: float, output_price: float, image_tokens: int}>
      */
     public function all(): array
     {
@@ -62,6 +72,7 @@ final readonly class ModelCatalog
                 'reasoning' => $model['reasoning'] ?? null,
                 'input_price' => (float) ($model['input_price'] ?? 0),
                 'output_price' => (float) ($model['output_price'] ?? 0),
+                'image_tokens' => (int) ($model['image_tokens'] ?? 0),
             ];
         }
 

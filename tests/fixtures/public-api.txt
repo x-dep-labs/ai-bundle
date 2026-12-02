@@ -18,6 +18,7 @@ XDep\AiBundle\Guard\BudgetAlert
 XDep\AiBundle\Guard\Limits
 XDep\AiBundle\Guard\Masker
 XDep\AiBundle\Guard\Violations
+XDep\AiBundle\Image\Image
 XDep\AiBundle\Journal\CallJournal
 XDep\AiBundle\Skill\EffectiveSettings
 XDep\AiBundle\Skill\Skill

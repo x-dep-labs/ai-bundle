@@ -49,8 +49,8 @@ final class GatewayFactory
         $this->changes = new ChangeLog($this->db, $this->clock);
         $this->switch = new AiSwitch($this->db, $this->changes, $this->clock);
         $this->journal = new CallJournal($this->db, $this->clock);
-        // Цены круглые, чтобы резерв в тестах считался в уме: знак запроса — 10, токен ответа — 100 миллионных рубля.
-        $this->models = new ModelCatalog(['test-model' => ['title' => 'Тестовая', 'roles' => ['chat'], 'reasoning' => 'none', 'input_price' => 10, 'output_price' => 100],
+        // Цены круглые, чтобы резерв в тестах считался в уме: знак запроса — 10, токен ответа — 100 миллионных рубля, картинка — 1000 токенов.
+        $this->models = new ModelCatalog(['test-model' => ['title' => 'Тестовая', 'roles' => ['chat'], 'reasoning' => 'none', 'input_price' => 10, 'output_price' => 100, 'image_tokens' => 1000],
             'test-judge' => ['title' => 'Модель решений', 'roles' => ['classifier'], 'reasoning' => null, 'input_price' => 10, 'output_price' => 0],
         ]);
         $this->settings = new SkillSettingsStore($this->db, $this->models, $this->changes, $this->clock);

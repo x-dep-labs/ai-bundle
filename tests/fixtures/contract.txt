@@ -92,6 +92,16 @@ final class XDep\AiBundle\Guard\Violations
     function marks(array $turnIds): array
     function signals(array $turnIds): array
     function subjects(array $turnIds): array
+final readonly class XDep\AiBundle\Image\Image
+    const MIMES = ["image/jpeg","image/png","image/webp"]
+    const MAX_BYTES = 5242880
+    const MAX_PER_CALL = 10
+    readonly string $id
+    readonly string $mime
+    readonly string $bytes
+    function __construct(string $id, string $mime, string $bytes)
+    function dataUrl(): string
+    static function fromFile(string $path, ?string $id = null): XDep\AiBundle\Image\Image
 final class XDep\AiBundle\Journal\CallJournal
     function costByModel(array $turnIds): array
     function evalBudgetHit(string $label): bool
@@ -297,6 +307,7 @@ xdep_ai.models..roles.: ScalarNode
 xdep_ai.models..reasoning: EnumNode (default "none")
 xdep_ai.models..input_price: FloatNode (required)
 xdep_ai.models..output_price: FloatNode (required)
+xdep_ai.models..image_tokens: IntegerNode (default 0)
 xdep_ai.conversation_store: ScalarNode (default null)
 xdep_ai.quick_actions: PrototypedArrayNode
 xdep_ai.quick_actions.: ArrayNode

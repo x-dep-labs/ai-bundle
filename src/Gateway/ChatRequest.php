@@ -13,11 +13,12 @@ namespace XDep\AiBundle\Gateway;
 final readonly class ChatRequest implements Call
 {
     /**
-     * @param list<array<string, mixed>> $messages    сообщения в формате OpenAI: role, content, tool_calls, tool_call_id
-     * @param list<array<string, mixed>> $tools       описания инструментов в формате OpenAI
-     * @param string|null                $subject     постоянная обезличенная метка собеседника; персональные данные сюда не передаются
-     * @param float|null                 $temperature разброс ответа; null — значение поставщика модели
-     * @param string                     $caller      кто вызывает: константа {@see Call}
+     * @param list<array<string, mixed>> $messages       сообщения в формате OpenAI: role, content, tool_calls, tool_call_id
+     * @param list<array<string, mixed>> $tools          описания инструментов в формате OpenAI
+     * @param string|null                $subject        постоянная обезличенная метка собеседника; персональные данные сюда не передаются
+     * @param float|null                 $temperature    разброс ответа; null — значение поставщика модели
+     * @param string                     $caller         кто вызывает: константа {@see Call}
+     * @param array<string, mixed>|null  $responseFormat JSON Schema ответа
      */
     public function __construct(
         public string $skill,
@@ -33,6 +34,8 @@ final readonly class ChatRequest implements Call
         public string $caller = self::PERSON,
         /** Одно текстовое уточнение после результата инструмента. */
         public bool $textOnly = false,
+        /** JSON Schema ответа: модель отвечает строго по ней (response_format json_schema). null — свободный текст. */
+        public ?array $responseFormat = null,
     ) {
         if ($maxTokens < 1) {
             throw new \InvalidArgumentException('Потолок выходных токенов должен быть положительным.');

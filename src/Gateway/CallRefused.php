@@ -14,6 +14,8 @@ final class CallRefused extends \RuntimeException
     public const string NO_KEY = 'no_key';
     public const string MODEL_NOT_VERIFIED = 'model_not_verified';
     public const string UNKNOWN_SKILL = 'unknown_skill';
+    /** В вызове больше картинок, чем {@see \XDep\AiBundle\Image\Image::MAX_PER_CALL}. */
+    public const string IMAGES_PER_CALL = 'images_per_call';
 
     /** Человек написал больше сообщений за час, чем разрешено навыком. */
     public const string LIMIT_HOUR = 'limit_hour';

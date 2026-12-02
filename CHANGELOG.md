@@ -2,6 +2,13 @@
 
 Формат — [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/), версии — [Semantic Versioning](https://semver.org/lang/ru/). Что входит в публичный контракт и как обновляться — [UPGRADE.md](UPGRADE.md).
 
+## [Не выпущено]
+
+### Добавлено
+
+- **Картинки во входе модели.** Тип `Image\Image` (JPEG, PNG, WebP до 5 МиБ, тип проверяется по сигнатуре). Шлюз передаёт картинки провайдеру, резервирует под каждую `image_tokens` входных токенов (новый ключ `xdep_ai.models.*.image_tokens`, по умолчанию 0) и не отправляет больше 10 картинок в вызове (отказ `images_per_call`). Байты картинок не попадают в журнал и в `ChatResponse::$payload`.
+- Ответ модели по JSON Schema: `ChatRequest::$responseFormat`.
+
 ## [2.0.0] — 2026-12-01
 
 Первая публичная версия пакета `x-dep/ai-bundle`: ядро ИИ-помощника для Symfony 7.4+/8.1+ на PHP 8.4+.

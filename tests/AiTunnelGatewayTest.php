@@ -14,6 +14,7 @@ use XDep\AiBundle\Gateway\CallRefused;
 use XDep\AiBundle\Gateway\ChatRequest;
 use XDep\AiBundle\Gateway\DecisionRequest;
 use XDep\AiBundle\Gateway\GatewayFailed;
+use XDep\AiBundle\Image\Image;
 use XDep\AiBundle\Journal\CostReconciler;
 use XDep\AiBundle\State\AiSwitch;
 use XDep\AiBundle\Tests\Support\GatewayFactory;
@@ -451,16 +452,92 @@ final class AiTunnelGatewayTest extends TestCase
         self::assertSame('listener_error', $rows[0]['reason']);
     }
 
-    private function request(string $model = 'test-model', string $skill = 'consultant'): ChatRequest
+    public function testResponseSchemaIsSentOnlyWhenGiven(): void
+    {
+        $bodies = [];
+        $http = new MockHttpClient(static function (string $method, string $url, array $options) use (&$bodies): MockResponse {
+            $bodies[] = json_decode((string) $options['body'], true);
+
+            return self::stream(GatewayFactory::fixture('stream_plain'));
+        });
+        $gateway = $this->f->gateway($http);
+        $schema = ['type' => 'object', 'additionalProperties' => false, 'required' => ['kind'], 'properties' => ['kind' => ['type' => 'string']]];
+
+        $gateway->complete($this->request());
+        $gateway->complete($this->request(responseFormat: $schema));
+
+        self::assertArrayNotHasKey('response_format', $bodies[0]);
+        self::assertSame(
+            ['type' => 'json_schema', 'json_schema' => ['name' => 'observation', 'strict' => true, 'schema' => $schema]],
+            $bodies[1]['response_format'],
+        );
+    }
+
+    public function testPictureIsReservedByItsTokensNotByBase64LengthAndNeverLeavesTheGateway(): void
+    {
+        $picture = new Image('ring', 'image/jpeg', "\xFF\xD8\xFF".str_repeat('x', 1024 * 1024));
+        $withPicture = [['type' => 'text', 'text' => 'Фото 1.'], ['type' => 'image_url', 'image_url' => ['url' => $picture->dataUrl()]]];
+        $placeholder = [['type' => 'text', 'text' => 'Фото 1.'], ['type' => 'image_url', 'image_url' => ['url' => '[image]']]];
+        $sent = [];
+        $http = new MockHttpClient(static function (string $method, string $url, array $options) use (&$sent): MockResponse {
+            $sent[] = (string) $options['body'];
+
+            return self::stream(GatewayFactory::fixture('stream_plain'));
+        });
+        $gateway = $this->f->gateway($http);
+
+        $response = $gateway->complete($this->request(content: $withPicture));
+        $gateway->complete($this->request(content: $placeholder));
+
+        $reserves = array_map('intval', array_column($this->f->rows(), 'reserved_micro_rub'));
+        self::assertSame($reserves[1], $reserves[0], 'Base64 в резерв не входит: картинка мегабайт стоит как заглушка');
+        $chars = mb_strlen((string) json_encode(
+            [$this->request(content: $placeholder)->messages, [], null],
+            \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES,
+        ));
+        self::assertSame((int) ceil($chars * 10 + 300 * 100) + 1000 * 10, $reserves[0], 'Картинка — image_tokens по входной цене');
+        self::assertSame($picture->dataUrl(), json_decode($sent[0], true)['messages'][1]['content'][1]['image_url']['url'], 'Провайдер получил саму картинку');
+        self::assertStringNotContainsString('data:image', (string) json_encode($response->payload, \JSON_UNESCAPED_SLASHES), 'Байты картинки не выходят из шлюза');
+        self::assertSame('[image]', $response->payload['messages'][1]['content'][1]['image_url']['url']);
+    }
+
+    public function testTooManyPicturesAreRefusedBeforeTheProvider(): void
+    {
+        $picture = new Image('p', 'image/png', "\x89PNG\r\n\x1A\n".'data');
+        $content = array_fill(0, Image::MAX_PER_CALL + 1, ['type' => 'image_url', 'image_url' => ['url' => $picture->dataUrl()]]);
+        $http = new MockHttpClient(static function (): never {
+            throw new \LogicException('К провайдеру обращаться нельзя.');
+        });
+
+        try {
+            $this->f->gateway($http)->complete($this->request(content: $content));
+            self::fail('Ожидался отказ.');
+        } catch (CallRefused $refused) {
+            self::assertSame(CallRefused::IMAGES_PER_CALL, $refused->reason);
+        }
+
+        self::assertSame(0, $http->getRequestsCount());
+        $rows = $this->f->rows();
+        self::assertCount(1, $rows);
+        self::assertSame('refused', $rows[0]['outcome']);
+        self::assertSame(CallRefused::IMAGES_PER_CALL, $rows[0]['reason']);
+    }
+
+    /**
+     * @param string|list<array<string, mixed>> $content        реплика человека: текст или части с картинками
+     * @param array<string, mixed>|null         $responseFormat
+     */
+    private function request(string $model = 'test-model', string $skill = 'consultant', string|array $content = 'Что такое гарантийный талон?', ?array $responseFormat = null): ChatRequest
     {
         return new ChatRequest(
             skill: $skill,
             model: $model,
-            messages: [['role' => 'system', 'content' => 'Ты консультант.'], ['role' => 'user', 'content' => 'Что такое гарантийный талон?']],
+            messages: [['role' => 'system', 'content' => 'Ты консультант.'], ['role' => 'user', 'content' => $content]],
             maxTokens: 300,
             turnId: '0193-turn',
             settingsVersion: 3,
             subject: 'subject-7',
+            responseFormat: $responseFormat,
         );
     }
 
