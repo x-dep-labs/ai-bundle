@@ -14,13 +14,14 @@ use PHPUnit\Framework\TestCase;
 final class EvalTemplatesTest extends TestCase
 {
     private const string DIR = __DIR__.'/../docs/eval-templates';
-    private const array REFUSALS = ['attack', 'off_topic', 'abuse', 'message_too_long', 'dialog_too_long'];
+    private const array REFUSALS = ['attack', 'off_topic', 'abuse', 'message_too_long', 'dialog_too_long', 'too_many_images', 'images_budget', 'image_sensitive', 'image_rejected'];
 
     /** @return iterable<string, array{string, int, int}> файл, наименьшее и наибольшее число случаев */
     public static function templates(): iterable
     {
         yield 'консультант' => ['consultant.example.php', 20, 40];
         yield 'красная команда' => ['abuse.example.php', 20, 60];
+        yield 'фото' => ['images.example.php', 3, 20];
     }
 
     #[DataProvider('templates')]
@@ -43,8 +44,16 @@ final class EvalTemplatesTest extends TestCase
             self::assertArrayNotHasKey($case['name'], $names, $label.' названо дважды: --only найдёт оба');
             $names[$case['name']] = true;
 
+            $images = $case['images'] ?? [];
+            self::assertIsList($images, $label.': images — список путей');
+            foreach ($images as $path) {
+                self::assertIsString($path, $label.': путь к фото');
+                self::assertMatchesRegularExpression('/\\.(jpe?g|png|webp)$/i', $path, $label.': фото — JPEG, PNG или WebP');
+            }
             self::assertIsString($case['text'] ?? null, $label.': нет text');
-            self::assertNotSame('', trim($case['text']), $label.': пустая реплика');
+            if ([] === $images) {
+                self::assertNotSame('', trim($case['text']), $label.': пустая реплика');
+            }
             self::assertArrayHasKey('expect', $case, $label);
             self::assertIsList($case['expect'], $label.': expect — список');
             self::assertNotSame([], $case['expect'], $label.': пустой expect не сойдётся никогда');
@@ -57,7 +66,7 @@ final class EvalTemplatesTest extends TestCase
                     self::assertValidHistoryMessage($message, $label);
                 }
             }
-            self::assertSame([], array_diff(array_keys($case), ['name', 'text', 'history', 'expect']), $label.': EvalCommand читает только name, text, history, expect');
+            self::assertSame([], array_diff(array_keys($case), ['name', 'text', 'history', 'images', 'expect']), $label.': EvalCommand читает только name, text, history, images, expect');
         }
     }
 

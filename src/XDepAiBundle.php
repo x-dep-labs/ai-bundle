@@ -11,6 +11,7 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\DependencyInjection\Definition;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 use Symfony\Component\DependencyInjection\Reference;
+use Symfony\Component\DependencyInjection\ServiceLocator;
 use Symfony\Component\HttpClient\HttpClient;
 use Symfony\Component\HttpKernel\Bundle\AbstractBundle;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
@@ -34,6 +35,10 @@ use XDep\AiBundle\Guard\Classifier;
 use XDep\AiBundle\Guard\Limits;
 use XDep\AiBundle\Guard\Protection;
 use XDep\AiBundle\Guard\Violations;
+use XDep\AiBundle\Image\AsImageInspector;
+use XDep\AiBundle\Image\Image;
+use XDep\AiBundle\Image\Inspection;
+use XDep\AiBundle\Image\InspectorsPass;
 use XDep\AiBundle\Journal\CallJournal;
 use XDep\AiBundle\Journal\CostReconciler;
 use XDep\AiBundle\Skill\Skill;
@@ -63,6 +68,7 @@ final class XDepAiBundle extends AbstractBundle
     {
         parent::build($container);
         $container->addCompilerPass(new ToolsPass());
+        $container->addCompilerPass(new InspectorsPass());
     }
 
     public function configure(DefinitionConfigurator $definition): void
@@ -235,6 +241,15 @@ final class XDepAiBundle extends AbstractBundle
                                 ->cannotBeEmpty()
                                 ->info('Что сказать человеку, когда вопрос уходит специалисту.')
                             ->end()
+                            ->arrayNode('images')
+                                ->info('Фото во входе. Модель осмотра смотрит фото, осмотр проекта (#[AsImageInspector]) решает, принять ли каждое. Без этого узла навык фото не принимает.')
+                                ->canBeUnset()
+                                ->children()
+                                    ->scalarNode('inspector')->isRequired()->cannotBeEmpty()->info('Ключ осмотра из #[AsImageInspector].')->end()
+                                    ->scalarNode('model')->isRequired()->cannotBeEmpty()->info('Модель осмотра: роль image, image_tokens ≥ 1, reasoning none или minimal.')->end()
+                                    ->integerNode('max_per_message')->defaultValue(4)->min(1)->max(Image::MAX_PER_CALL)->info('Сколько фото в одной реплике. Выше 4 — проверьте лимиты на ход (docs/extending.md, «Фото»).')->end()
+                                ->end()
+                            ->end()
                             ->arrayNode('tools')
                                 ->info('Имена инструментов, которые навык может предложить модели. Инструмент показывает человеку виджет; модель его данных не получает.')
                                 ->scalarPrototype()->cannotBeEmpty()->end()
@@ -379,6 +394,18 @@ final class XDepAiBundle extends AbstractBundle
                     new Reference('logger', ContainerInterface::NULL_ON_INVALID_REFERENCE)])
                 ->tag('xdep_ai.tool');
         }
+        // Осмотр фото — сервис проекта с атрибутом. Ключи, модели и навыки проверяет InspectorsPass.
+        $builder->registerAttributeForAutoconfiguration(
+            AsImageInspector::class,
+            static function (ChildDefinition $definition): void {
+                $definition->addTag('xdep_ai.image_inspector');
+            },
+        );
+        $services->set(Inspection::class)->args([
+            new Reference(ModelGatewayInterface::class),
+            new Definition(ServiceLocator::class, [[]]),
+            [],
+        ]);
         $services->set(Toolbox::class)->args([
             tagged_iterator('xdep_ai.tool'),
             new Reference(AiSwitch::class),
@@ -407,6 +434,7 @@ final class XDepAiBundle extends AbstractBundle
             $clock,
             new Reference(Classifier::class),
             $config['quick_actions'],
+            new Reference(Inspection::class),
         ]);
 
         $services->set(EvalCommand::class)->args([new Reference(TurnRunner::class), new Reference(SkillRegistry::class), '%kernel.project_dir%', new Reference(CallJournal::class), new Reference(Admission::class)])->tag('console.command');

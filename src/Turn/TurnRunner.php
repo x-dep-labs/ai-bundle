@@ -25,6 +25,10 @@ use XDep\AiBundle\Guard\HeldListener;
 use XDep\AiBundle\Guard\Masker;
 use XDep\AiBundle\Guard\Protection;
 use XDep\AiBundle\Guard\Screening;
+use XDep\AiBundle\Image\Image;
+use XDep\AiBundle\Image\Inspection;
+use XDep\AiBundle\Image\InspectionResult;
+use XDep\AiBundle\Image\SeenImage;
 use XDep\AiBundle\Journal\CallJournal;
 use XDep\AiBundle\Skill\EffectiveSettings;
 use XDep\AiBundle\Skill\Skill;
@@ -75,6 +79,7 @@ final class TurnRunner
         private readonly ?Classifier $classifier = null,
         /** @var array<string, array{tool: string, arguments: array<string, mixed>, when: string, hint_as: ?string}> быстрые действия из настройки quick_actions */
         private readonly array $quickActions = [],
+        private readonly ?Inspection $inspection = null,
     ) {
     }
 
@@ -85,12 +90,13 @@ final class TurnRunner
      * @param array<string, mixed>|(\Closure(): array<string, mixed>) $previousWidgets метаданные последнего ответа с историей или открытого вручную виджета
      * @param string|null                                             $requestedTool   зарегистрированный инструмент, явно выбранный приложением для этой реплики
      * @param Subject|null                                            $subject         кто пишет. От него зависит, чьи данные покажут инструменты; null — человек себя не назвал
+     * @param list<Image>                                             $images          фото, приложенные к реплике; навык должен принимать фото (настройка images)
      */
-    public function run(string $skillKey, array $history, string $userText, ?Subject $subject = null, ?TurnListener $listener = null, ?string $requestedTool = null, array|\Closure $previousWidgets = []): TurnResult
+    public function run(string $skillKey, array $history, string $userText, ?Subject $subject = null, ?TurnListener $listener = null, ?string $requestedTool = null, array|\Closure $previousWidgets = [], array $images = []): TurnResult
     {
         $subject ??= Subject::guest();
         [$history, $userText] = self::masked($history, $userText);
-        $result = $this->screened($skillKey, $history, $userText, $subject, new TimedListener($listener), $subject->known() ? Call::PERSON : Call::GUEST, $requestedTool, $previousWidgets);
+        $result = $this->screened($skillKey, $history, $userText, $subject, new TimedListener($listener), $subject->known() ? Call::PERSON : Call::GUEST, $requestedTool, $previousWidgets, images: $images);
 
         // Человек уже получил ответ. Что бы ни случилось у подписчиков, ход от этого не меняется.
         try {
@@ -113,12 +119,13 @@ final class TurnRunner
      *
      * @param list<array<string, mixed>> $history         записи {@see History}, как у {@see run()}
      * @param array<string, mixed>       $previousWidgets
+     * @param list<Image>                $images          фото, как у {@see run()}
      */
-    public function rehearse(string $skillKey, array $history, string $userText, ?Subject $subject = null, array $previousWidgets = [], ?string $routingMode = null): TurnResult
+    public function rehearse(string $skillKey, array $history, string $userText, ?Subject $subject = null, array $previousWidgets = [], ?string $routingMode = null, array $images = []): TurnResult
     {
         [$history, $userText] = self::masked($history, $userText);
 
-        return $this->screened($skillKey, $history, $userText, $subject ?? Subject::guest('eval'), new TimedListener(null), Call::EVAL, previousWidgets: $previousWidgets, routingMode: $routingMode);
+        return $this->screened($skillKey, $history, $userText, $subject ?? Subject::guest('eval'), new TimedListener(null), Call::EVAL, previousWidgets: $previousWidgets, routingMode: $routingMode, images: $images);
     }
 
     /**
@@ -146,8 +153,9 @@ final class TurnRunner
      *
      * @param list<array<string, mixed>>                              $history
      * @param array<string, mixed>|(\Closure(): array<string, mixed>) $previousWidgets
+     * @param list<Image>                                             $images
      */
-    private function screened(string $skillKey, array $history, string $userText, Subject $subject, TimedListener $listener, string $caller, ?string $requestedTool = null, array|\Closure $previousWidgets = [], ?string $routingMode = null): TurnResult
+    private function screened(string $skillKey, array $history, string $userText, Subject $subject, TimedListener $listener, string $caller, ?string $requestedTool = null, array|\Closure $previousWidgets = [], ?string $routingMode = null, array $images = []): TurnResult
     {
         $routingMode ??= $this->skills->get($skillKey)->quickRouting;
         if (!\in_array($routingMode, ['off', 'shadow', 'active'], true)) {
@@ -155,10 +163,14 @@ final class TurnRunner
         }
         $screening = null;
         $routeRequested = false;
+        $verdicts = [];
         try {
-            $result = $this->turn($skillKey, $history, $userText, $subject, $listener, $caller, $screening, $requestedTool, $previousWidgets, $routingMode, $routeRequested);
+            $result = $this->turn($skillKey, $history, $userText, $subject, $listener, $caller, $screening, $requestedTool, $previousWidgets, $routingMode, $routeRequested, $images, $verdicts);
         } finally {
             $screening?->conclude();
+        }
+        if ([] !== $verdicts) {
+            $result = $result->withImages($verdicts);
         }
         if (!$routeRequested) {
             return $result;
@@ -174,10 +186,18 @@ final class TurnRunner
      * @param list<array<string, mixed>>                              $history
      * @param Screening|null                                          $screening       сюда кладётся проверка классификатором, если она началась
      * @param array<string, mixed>|(\Closure(): array<string, mixed>) $previousWidgets
+     * @param list<Image>                                             $images
+     * @param list<SeenImage>                                         $verdicts        сюда кладутся вердикты фото, чем бы ни кончился ход
      */
-    private function turn(string $skillKey, array $history, string $userText, Subject $subject, TimedListener $listener, string $caller, ?Screening &$screening, ?string $requestedTool, array|\Closure $previousWidgets, string $routingMode, bool &$routeRequested): TurnResult
+    private function turn(string $skillKey, array $history, string $userText, Subject $subject, TimedListener $listener, string $caller, ?Screening &$screening, ?string $requestedTool, array|\Closure $previousWidgets, string $routingMode, bool &$routeRequested, array $images, array &$verdicts): TurnResult
     {
         $skill = $this->skills->get($skillKey);
+        if ([] !== $images) {
+            if (null === $skill->images || null === $this->inspection) {
+                throw new \LogicException(\sprintf('Навык «%s» не принимает фото: задайте ему настройку images или не давайте прикреплять фото.', $skill->key));
+            }
+            $verdicts = SeenImage::unchecked($images);
+        }
         $settings = $this->settings->current($skill);
         $turnId = Uuid::v7()->toRfc4122();
         $grounded = [] !== $skill->grounding;
@@ -204,9 +224,18 @@ final class TurnRunner
             return new TurnResult($turnId, $skill->key, TurnResult::REFUSED, $tooMuch[1], $settings->version, $tooMuch[0]);
         }
 
+        $modelText = $userText;
+        if ([] !== $images) {
+            $inspected = $this->inspected($skill, $settings, $turnId, $images, $subject, $label, $caller, $listener, $verdicts);
+            if (null !== $inspected) {
+                return $inspected;
+            }
+            $modelText = self::withNotes($userText, $verdicts);
+        }
+
         // Длину диалога считали по всей истории; дальше все, кто читает переписку, видят только окно из настроек навыка.
         $offer = Classifier::offer($history);
-        if (null === $requestedTool && $skill->smallTalkCache && !$offer['open']) {
+        if (null === $requestedTool && $skill->smallTalkCache && !$offer['open'] && [] === $images) {
             $local = $this->localReply($skill, $settings, $turnId, $history, $userText, $label, $caller, $listener);
             if (null !== $local) {
                 return $local;
@@ -223,7 +252,7 @@ final class TurnRunner
         // Доводим уже предложенное действие до конца, даже если после предложения настройки изменились.
         $offerOpen = $offer['open'];
         $routes = [];
-        if ('off' !== $routingMode && null === $requestedTool && !$offerOpen) {
+        if ('off' !== $routingMode && null === $requestedTool && !$offerOpen && [] === $images) {
             // Из быстрого выбора принимаем только ключ готового действия. Инструмент и аргументы задаёт настройка проекта.
             foreach ($this->quickActions as $key => $action) {
                 $meta = $offered[$action['tool']] ?? null;
@@ -239,7 +268,8 @@ final class TurnRunner
                 $hints[$this->quickActions[$key]['hint_as']] = $subject->publicToolHint($this->quickActions[$key]['tool']);
             }
         }
-        $screening = $this->classifier?->start($skill, $settings->version, $turnId, $history, $userText, $label, $caller,
+        // Фото без текста классификатор не смотрит: он читает только текст.
+        $screening = [] !== $images && '' === $userText ? null : $this->classifier?->start($skill, $settings->version, $turnId, $history, $userText, $label, $caller,
             $offerOpen, $routes ?: null, $hints);
         if ($offerOpen && null !== $screening) {
             // Ответ на предложение оператора меняет ход целиком, поэтому его ждут до чат-модели (полсекунды на такое сообщение).
@@ -300,7 +330,7 @@ final class TurnRunner
 
         $messages = [['role' => 'system', 'content' => $settings->prompt.($grounded ? "\n\n".AnswerRules::rules([] !== $offered) : '')]];
         array_push($messages, ...self::remembered($history, $offered));
-        $messages[] = ['role' => 'user', 'content' => $grounded ? AnswerRules::message($evidence, $userText, [] !== $offered) : $userText];
+        $messages[] = ['role' => 'user', 'content' => $grounded ? AnswerRules::message($evidence, $userText, [] !== $offered) : $modelText];
         $messages = self::joined($messages);
 
         $request = new ChatRequest(
@@ -409,7 +439,7 @@ final class TurnRunner
         }
         $gate?->finish();
         $requestedInputs = [];
-        $shown = $this->show($skill, $called, $offered, $subject, $listener, $requestedInputs, $history, $userText);
+        $shown = $this->show($skill, $called, $offered, $subject, $listener, $requestedInputs, $history, $modelText);
         $previous = [] === $history ? [] : $history[array_key_last($history)];
         $direct = $gate?->clarification();
         $questionText = null;
@@ -586,6 +616,9 @@ final class TurnRunner
         $messages = [];
         foreach ($history as $index => $message) {
             $content = Classifier::refused($message) ? Classifier::NOTES[$message['refusal']] : (string) $message['content'];
+            if ('user' === $message['role'] && \is_array($message['images'] ?? null) && [] !== $message['images']) {
+                $content = self::imageNotes($content, $message['images']);
+            }
             $tools = 'assistant' === $message['role'] && \is_array($message['tools'] ?? null) ? $message['tools'] : [];
             // Инструмент могли убрать или выключить: вызов того, чего модели сейчас не предлагают, провайдер не примет.
             foreach ($message['clarifications'] ?? [] as $input) {
@@ -1002,6 +1035,84 @@ final class TurnRunner
         $listener->text($addition);
 
         return $finish(TurnResult::ANSWERED, $prefix.$addition, 'tool_clarification');
+    }
+
+    /**
+     * Осмотр фото и его итог для человека. null — все фото приняты, ход идёт дальше.
+     *
+     * @param list<Image>     $images
+     * @param list<SeenImage> $seen
+     */
+    private function inspected(Skill $skill, EffectiveSettings $settings, string $turnId, array $images, Subject $subject, ?string $label, string $caller, TimedListener $listener, array &$seen): ?TurnResult
+    {
+        \assert(null !== $skill->images && null !== $this->inspection);
+        $limit = $skill->images['max_per_message'];
+        if (\count($images) > $limit) {
+            $this->journal?->refused(
+                new ChatRequest($skill->key, $settings->model, [], $settings->maxTokens, $turnId, $settings->version, subject: $label, caller: $caller),
+                1, 'too_many_images',
+            );
+
+            return new TurnResult($turnId, $skill->key, TurnResult::REFUSED, $skill->text('too_many_images', ['limit' => $limit]), $settings->version, 'too_many_images');
+        }
+
+        $r = $this->inspection->inspect($skill, $settings, $turnId, $images, $label, $caller, $listener);
+        $seen = $r->seen;
+
+        return match ($r->outcome) {
+            InspectionResult::OK => null,
+            InspectionResult::BLOCKED => CallRefused::LIMIT_TURN === $r->refused?->reason
+                ? new TurnResult($turnId, $skill->key, TurnResult::REFUSED, $skill->text('images_budget'), $settings->version, 'images_budget')
+                : (function () use ($r, $skill, $subject, $turnId, $settings): TurnResult {
+                    \assert(null !== $r->refused);
+                    [$status, $text] = $this->refusal($r->refused, $skill, $subject);
+
+                    return new TurnResult($turnId, $skill->key, $status, $text, $settings->version, $r->refused->reason);
+                })(),
+            InspectionResult::CANCELLED => new TurnResult($turnId, $skill->key, TurnResult::CANCELLED, '', $settings->version, 'cancelled', true),
+            InspectionResult::REFUSED => new TurnResult($turnId, $skill->key, TurnResult::REFUSED, $r->text, $settings->version, $r->reason, response: $r->response),
+            default => new TurnResult($turnId, $skill->key, TurnResult::FAILED, $skill->fallback, $settings->version, $r->reason, true, $r->response),
+        };
+    }
+
+    /**
+     * Реплика для чат-модели: текст человека и пометки проекта к принятым фото. Самих фото чат-модель не получает.
+     *
+     * @param list<SeenImage> $seen
+     */
+    private static function withNotes(string $text, array $seen): string
+    {
+        $lines = ['' === trim($text) ? '[Человек прислал фото без текста.]' : $text];
+        foreach ($seen as $i => $image) {
+            $lines[] = \sprintf('[Фото %d: %s]', $i + 1, (string) $image->note);
+        }
+
+        return implode("\n", $lines);
+    }
+
+    /**
+     * Реплика из истории с пометками её фото.
+     *
+     * @param array<mixed> $images записи {@see SeenImage::toArray()}
+     */
+    private static function imageNotes(string $content, array $images): string
+    {
+        $lines = '' === trim($content) ? [] : [$content];
+        $number = 0;
+        foreach ($images as $data) {
+            ++$number;
+            $image = SeenImage::fromArray($data);
+            if (null === $image) {
+                continue;
+            }
+            $lines[] = match ($image->verdict) {
+                SeenImage::ACCEPTED => \sprintf('[Фото %d: %s]', $number, (string) $image->note),
+                SeenImage::REJECTED, SeenImage::SENSITIVE => \sprintf('[Фото %d не подошло.]', $number),
+                default => \sprintf('[Фото %d не использовано.]', $number),
+            };
+        }
+
+        return implode("\n", $lines);
     }
 
     private static function forGateway(TurnListener $listener): CallListener

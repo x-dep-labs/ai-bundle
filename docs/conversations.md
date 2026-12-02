@@ -108,7 +108,9 @@ try {
 | `role` | `Message::USER`, `Message::ASSISTANT` или `Message::STAFF` |
 | `text` | текст как есть, без маскирования |
 | `createdAt` | время сообщения |
-| `meta` | служебные поля хода: статус и инструменты ответа, код отказа, состояние виджетов, `turn_id`, видимость для модели (`history`), подпись сотрудника (`who`) |
+| `meta` | служебные поля хода: статус и инструменты ответа, код отказа, состояние виджетов, `turn_id`, видимость для модели (`history`), подпись сотрудника (`who`), вердикты фото реплики (`images`) |
+
+Вердикты фото (`meta.images`, [фото во входе](extending.md)) — список `{id, verdict, observation?, note?}` без байтов фото. Читаются через `Message::images()`; повреждённая запись пропускается (`tests/ConversationTest.php::testMessageWithoutOrWithDamagedPhotoRecordsIsRead`). Своё хранилище должно сохранять этот ключ вместе с остальными `meta`: иначе модель в следующих ходах не узнает, что было на фото.
 
 Сообщение без `meta` тоже читается. Если оператор ответил прямо в CRM, мимо модуля, такая запись придёт ходу как обычная реплика нужной роли (`tests/ConversationTest.php::testMessageWrittenByTheCrmWithoutMetaIsReadable`). У сотрудника без `meta.who` подпись — «Сотрудник».
 

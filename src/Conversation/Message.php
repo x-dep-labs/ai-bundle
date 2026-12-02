@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace XDep\AiBundle\Conversation;
 
 use Symfony\Component\Uid\Uuid;
+use XDep\AiBundle\Image\SeenImage;
 use XDep\AiBundle\Turn\History;
 use XDep\AiBundle\Turn\TurnResult;
 
@@ -49,12 +50,34 @@ final readonly class Message
     /**
      * Реплика человека. $refusal — код отказа из TurnResult::refusal(): модель такую реплику не увидит.
      * $history = false — реплика остаётся в переписке, но в историю для модели не идёт (ход не удался).
+     * $images — вердикты фото реплики из TurnResult::$images: без байтов, только id, вердикт и наблюдение.
+     *
+     * @param list<SeenImage> $images
      */
-    public static function user(string $text, \DateTimeImmutable $at, ?string $refusal = null, bool $history = true, ?string $turnId = null): self
+    public static function user(string $text, \DateTimeImmutable $at, ?string $refusal = null, bool $history = true, ?string $turnId = null, array $images = []): self
     {
         return new self(self::newId(), self::USER, $text, $at, array_filter([
             'refusal' => $refusal, 'turn_id' => $turnId, 'history' => $history ? null : false,
+            'images' => [] === $images ? null : array_map(static fn (SeenImage $image): array => $image->toArray(), $images),
         ], static fn (mixed $v): bool => null !== $v));
+    }
+
+    /**
+     * Вердикты фото реплики человека; повреждённые записи пропускаются.
+     *
+     * @return list<SeenImage>
+     */
+    public function images(): array
+    {
+        $images = [];
+        foreach (\is_array($this->meta['images'] ?? null) ? $this->meta['images'] : [] as $data) {
+            $image = SeenImage::fromArray($data);
+            if (null !== $image) {
+                $images[] = $image;
+            }
+        }
+
+        return $images;
     }
 
     /**
@@ -101,7 +124,7 @@ final readonly class Message
     public function toHistory(): array
     {
         return match ($this->role) {
-            self::USER => History::user($this->text, \is_string($this->meta['refusal'] ?? null) ? $this->meta['refusal'] : null),
+            self::USER => History::user($this->text, \is_string($this->meta['refusal'] ?? null) ? $this->meta['refusal'] : null, $this->images()),
             self::STAFF => History::staff($this->text, \is_string($this->meta['who'] ?? null) && '' !== $this->meta['who'] ? $this->meta['who'] : 'Сотрудник'),
             default => ['role' => 'assistant', 'content' => $this->text] + array_intersect_key($this->meta, array_flip(self::ASSISTANT_FIELDS)),
         };

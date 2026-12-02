@@ -18,7 +18,7 @@ final class ModelTextTest extends TestCase
     private const string ROOT = __DIR__.'/..';
     private const string SNAPSHOT = self::ROOT.'/tests/fixtures/model-text.txt';
     /** Где живёт текст для модели и человека. Сообщения исключений сюда не входят. */
-    private const array DIRECTORIES = ['src/Grounding', 'src/Turn', 'src/Guard', 'src/Tool'];
+    private const array DIRECTORIES = ['src/Grounding', 'src/Turn', 'src/Guard', 'src/Tool', 'src/Image'];
 
     public function testP12ModelFacingTextMatchesSnapshot(): void
     {

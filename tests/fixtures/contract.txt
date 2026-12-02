@@ -10,7 +10,7 @@ final readonly class XDep\AiBundle\Admin\AdminSection
     readonly array $groundingProviders
     function __construct(string $label, string $route, string $prefix, array $groundingProviders = [])
 final class XDep\AiBundle\Conversation\Conversation
-    function reply(string $conversationId, string $skillKey, string $userText, ?XDep\AiBundle\Turn\Subject $subject = null, ?XDep\AiBundle\Turn\TurnListener $listener = null, ?string $requestedTool = null): XDep\AiBundle\Conversation\Reply
+    function reply(string $conversationId, string $skillKey, string $userText, ?XDep\AiBundle\Turn\Subject $subject = null, ?XDep\AiBundle\Turn\TurnListener $listener = null, ?string $requestedTool = null, array $images = []): XDep\AiBundle\Conversation\Reply
     function staffSaid(string $conversationId, string $text, string $who = "Сотрудник"): bool
 interface XDep\AiBundle\Conversation\ConversationStore
     function append(string $conversationId, XDep\AiBundle\Conversation\Message ...$messages): void
@@ -37,11 +37,12 @@ final readonly class XDep\AiBundle\Conversation\Message
     function __construct(string $id, string $role, string $text, DateTimeImmutable $createdAt, array $meta = [])
     static function assistant(XDep\AiBundle\Turn\TurnResult $result, DateTimeImmutable $at, array $widgets = [], bool $history = true): XDep\AiBundle\Conversation\Message
     static function fromArray(array $data): XDep\AiBundle\Conversation\Message
+    function images(): array
     function inHistory(): bool
     static function staff(string $text, string $who, DateTimeImmutable $at): XDep\AiBundle\Conversation\Message
     function toArray(): array
     function toHistory(): array
-    static function user(string $text, DateTimeImmutable $at, ?string $refusal = null, bool $history = true, ?string $turnId = null): XDep\AiBundle\Conversation\Message
+    static function user(string $text, DateTimeImmutable $at, ?string $refusal = null, bool $history = true, ?string $turnId = null, array $images = []): XDep\AiBundle\Conversation\Message
 final readonly class XDep\AiBundle\Conversation\Reply
     readonly XDep\AiBundle\Turn\TurnResult $result
     readonly array $messages
@@ -92,6 +93,14 @@ final class XDep\AiBundle\Guard\Violations
     function marks(array $turnIds): array
     function signals(array $turnIds): array
     function subjects(array $turnIds): array
+final readonly class XDep\AiBundle\Image\AsImageInspector
+    const SENSITIVE = "xdep_sensitive"
+    readonly XDep\AiBundle\Tool\ToolParameters $parameters
+    readonly string $key
+    readonly string $instructions
+    readonly array $schema
+    function __construct(string $key, string $instructions, array $schema)
+    function observation(): array
 final readonly class XDep\AiBundle\Image\Image
     const MIMES = ["image/jpeg","image/png","image/webp"]
     const MAX_BYTES = 5242880
@@ -102,6 +111,28 @@ final readonly class XDep\AiBundle\Image\Image
     function __construct(string $id, string $mime, string $bytes)
     function dataUrl(): string
     static function fromFile(string $path, ?string $id = null): XDep\AiBundle\Image\Image
+interface XDep\AiBundle\Image\ImageInspector
+    function verdict(array $observation): XDep\AiBundle\Image\ImageVerdict
+final readonly class XDep\AiBundle\Image\ImageVerdict
+    readonly bool $accepted
+    readonly string $text
+    static function accept(string $note): XDep\AiBundle\Image\ImageVerdict
+    static function reject(string $text): XDep\AiBundle\Image\ImageVerdict
+final readonly class XDep\AiBundle\Image\SeenImage
+    const ACCEPTED = "accepted"
+    const REJECTED = "rejected"
+    const SENSITIVE = "sensitive"
+    const SKIPPED = "skipped"
+    const UNCHECKED = "unchecked"
+    readonly string $id
+    readonly string $verdict
+    readonly array $observation
+    readonly ?string $note
+    function __construct(string $id, string $verdict, array $observation = [], ?string $note = null)
+    function accepted(): bool
+    static function fromArray(mixed $data): ?XDep\AiBundle\Image\SeenImage
+    function toArray(): array
+    static function unchecked(array $images): array
 final class XDep\AiBundle\Journal\CallJournal
     function costByModel(array $turnIds): array
     function evalBudgetHit(string $label): bool
@@ -112,7 +143,7 @@ final readonly class XDep\AiBundle\Skill\EffectiveSettings
     readonly XDep\AiBundle\Guard\Limits $limits
 final readonly class XDep\AiBundle\Skill\Skill
     const HANDOFF_TEXT = "Передаю ваш вопрос специалисту. Он ответит здесь же, в чате."
-    const TEXTS = {"too_long":"Сообщение слишком длинное: я читаю до {limit} знаков. Сократите его, пожалуйста, или разбейте на несколько.","dialog_full":"Этот диалог стал слишком длинным. Начните, пожалуйста, новый.","limit_hour":"Вы пишете очень часто. Я смогу ответить после {time}.","limit_day":"На сегодня вопросы к помощнику закончились. Он снова ответит завтра.","limit_day_handoff":"На сегодня вопросы к помощнику закончились, поэтому передаю ваш вопрос специалисту. Он ответит здесь же, в чате.","blocked":"Ответы ИИ временно недоступны. Расчётное время окончания ограничения {time}.","off_topic":"С этим я помочь не могу: я отвечаю только на вопросы по теме этого чата.","attack":"Так я работать не могу. Задайте, пожалуйста, вопрос по теме — отвечу.","abuse":"Давайте общаться без оскорблений. Если у вас остался вопрос, задайте его — помогу.","operator_offer":"С этим я помочь не могу. Подключить оператора, чтобы он помог вам?","operator_transfer":"Передаю ваш чат оператору. Он ответит здесь же, в чате."}
+    const TEXTS = {"too_long":"Сообщение слишком длинное: я читаю до {limit} знаков. Сократите его, пожалуйста, или разбейте на несколько.","dialog_full":"Этот диалог стал слишком длинным. Начните, пожалуйста, новый.","limit_hour":"Вы пишете очень часто. Я смогу ответить после {time}.","limit_day":"На сегодня вопросы к помощнику закончились. Он снова ответит завтра.","limit_day_handoff":"На сегодня вопросы к помощнику закончились, поэтому передаю ваш вопрос специалисту. Он ответит здесь же, в чате.","blocked":"Ответы ИИ временно недоступны. Расчётное время окончания ограничения {time}.","off_topic":"С этим я помочь не могу: я отвечаю только на вопросы по теме этого чата.","attack":"Так я работать не могу. Задайте, пожалуйста, вопрос по теме — отвечу.","abuse":"Давайте общаться без оскорблений. Если у вас остался вопрос, задайте его — помогу.","operator_offer":"С этим я помочь не могу. Подключить оператора, чтобы он помог вам?","operator_transfer":"Передаю ваш чат оператору. Он ответит здесь же, в чате.","too_many_images":"За один раз можно отправить до {limit} фото. Отправьте, пожалуйста, меньше.","images_budget":"Столько фото за раз я не успею посмотреть. Отправьте, пожалуйста, меньше.","image_sensitive":"На фото виден документ или банковская карта. Переснимите, пожалуйста, так, чтобы в кадре была только вещь."}
     readonly string $key
     readonly string $title
     readonly string $description
@@ -129,6 +160,7 @@ final readonly class XDep\AiBundle\Skill\Skill
     readonly XDep\AiBundle\Guard\Protection $protection
     readonly bool $smallTalkCache
     readonly string $quickRouting
+    readonly ?array $images
     function text(string $key, array $values = []): string
 final class XDep\AiBundle\Skill\SkillRegistry
     function __construct(array $config, array $limits = [], array $protection = [])
@@ -201,7 +233,7 @@ interface XDep\AiBundle\Tool\WidgetTool
 final class XDep\AiBundle\Turn\History
     static function assistant(XDep\AiBundle\Turn\TurnResult $result): array
     static function staff(string $text, string $who = "Сотрудник"): array
-    static function user(string $text, ?string $refusal = null): array
+    static function user(string $text, ?string $refusal = null, array $images = []): array
 final class XDep\AiBundle\Turn\SmallTalkCache
     const GREETING = "local_greeting"
     const THANKS = "local_thanks"
@@ -255,15 +287,16 @@ final readonly class XDep\AiBundle\Turn\TurnResult
     readonly array $requestedInputs
     readonly ?array $routing
     readonly ?string $answer
-    function __construct(string $turnId, string $skill, string $status, string $text, int $settingsVersion, ?string $reason = null, bool $retryable = false, ?XDep\AiBundle\Gateway\ChatResponse $response = null, array $evidence = [], array $sources = [], ?int $firstTextMs = null, array $shown = [], ?string $screened = null, bool $offered = false, array $requestedInputs = [], ?array $routing = null, ?string $answer = null)
+    readonly array $images
+    function __construct(string $turnId, string $skill, string $status, string $text, int $settingsVersion, ?string $reason = null, bool $retryable = false, ?XDep\AiBundle\Gateway\ChatResponse $response = null, array $evidence = [], array $sources = [], ?int $firstTextMs = null, array $shown = [], ?string $screened = null, bool $offered = false, array $requestedInputs = [], ?array $routing = null, ?string $answer = null, array $images = [])
     function answered(): bool
     function handedOff(): bool
     function refusal(): ?string
     function withRouting(array $routing): XDep\AiBundle\Turn\TurnResult
 final class XDep\AiBundle\Turn\TurnRunner
     const STAGE_THINKING = "thinking"
-    function rehearse(string $skillKey, array $history, string $userText, ?XDep\AiBundle\Turn\Subject $subject = null, array $previousWidgets = [], ?string $routingMode = null): XDep\AiBundle\Turn\TurnResult
-    function run(string $skillKey, array $history, string $userText, ?XDep\AiBundle\Turn\Subject $subject = null, ?XDep\AiBundle\Turn\TurnListener $listener = null, ?string $requestedTool = null, Closure|array $previousWidgets = []): XDep\AiBundle\Turn\TurnResult
+    function rehearse(string $skillKey, array $history, string $userText, ?XDep\AiBundle\Turn\Subject $subject = null, array $previousWidgets = [], ?string $routingMode = null, array $images = []): XDep\AiBundle\Turn\TurnResult
+    function run(string $skillKey, array $history, string $userText, ?XDep\AiBundle\Turn\Subject $subject = null, ?XDep\AiBundle\Turn\TurnListener $listener = null, ?string $requestedTool = null, Closure|array $previousWidgets = [], array $images = []): XDep\AiBundle\Turn\TurnResult
 abstract class XDep\AiBundle\Test\ConversationStoreContractTestCase extends PHPUnit\Framework\TestCase
     function testConversationsAreSeparate(): void
     function testLimitReturnsTheLatestMessagesInOrder(): void
@@ -346,6 +379,10 @@ xdep_ai.skills..grounding: PrototypedArrayNode
 xdep_ai.skills..grounding.: ScalarNode
 xdep_ai.skills..scope: ScalarNode (default "")
 xdep_ai.skills..handoff: ScalarNode (default "Передаю ваш вопрос специалисту. Он ответит здесь же, в чате.")
+xdep_ai.skills..images: ArrayNode
+xdep_ai.skills..images.inspector: ScalarNode (required)
+xdep_ai.skills..images.model: ScalarNode (required)
+xdep_ai.skills..images.max_per_message: IntegerNode (default 4)
 xdep_ai.skills..tools: PrototypedArrayNode
 xdep_ai.skills..tools.: ScalarNode
 xdep_ai.skills..protection: PrototypedArrayNode

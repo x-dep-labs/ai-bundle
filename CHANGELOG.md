@@ -8,6 +8,9 @@
 
 - **Картинки во входе модели.** Тип `Image\Image` (JPEG, PNG, WebP до 5 МиБ, тип проверяется по сигнатуре). Шлюз передаёт картинки провайдеру, резервирует под каждую `image_tokens` входных токенов (новый ключ `xdep_ai.models.*.image_tokens`, по умолчанию 0) и не отправляет больше 10 картинок в вызове (отказ `images_per_call`). Байты картинок не попадают в журнал и в `ChatResponse::$payload`.
 - Ответ модели по JSON Schema: `ChatRequest::$responseFormat`.
+- **Фото в ходе диалога.** Навык с `images` принимает фото: модель осмотра отвечает значениями схемы проекта (`#[AsImageInspector]`, `ImageInspector`, `ImageVerdict`), чат-модель получает пометки вместо фото. Документ или банковская карта в кадре — отказ `image_sensitive`. Новые исходы: `too_many_images`, `images_budget`, `image_rejected`, `image_inspection_failed`, `image_bad_observation`. Вердикты — `TurnResult::$images` и `meta.images` реплики (`Message::images()`, `History::user(..., $images)`). `TurnRunner::run()`, `rehearse()` и `Conversation::reply()` получили последний параметр `$images`.
+- `ToolParameters`: границы `minimum` и `maximum` у числовых полей.
+- `xdep:ai:eval`: ключ `images` в наборе, блок «Фото» в выводе, опция `--json`. Шаблон `docs/eval-templates/images.example.php`.
 
 ## [2.0.0] — 2026-12-01
 

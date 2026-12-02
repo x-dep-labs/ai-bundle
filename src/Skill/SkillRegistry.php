@@ -16,9 +16,9 @@ final class SkillRegistry
     private array $skills = [];
 
     /**
-     * @param array<array-key, array{title: string, description: string, prompt: string, model: string, max_tokens: int, fallback: string, grounding?: array<array-key, string>, handoff?: string, tools?: array<array-key, string>, limits?: array<string, mixed>, texts?: array<string, string>, scope?: string, protection?: array<string, mixed>, small_talk_cache?: bool, quick_routing?: string}> $config
-     * @param array<string, mixed>                                                                                                                                                                                                                                                                                                                                                                      $limits     лимиты для всех навыков; навык может задать свои поверх
-     * @param array<string, mixed>                                                                                                                                                                                                                                                                                                                                                                      $protection защита для всех навыков; навык может задать свою поверх
+     * @param array<array-key, array{title: string, description: string, prompt: string, model: string, max_tokens: int, fallback: string, grounding?: array<array-key, string>, handoff?: string, tools?: array<array-key, string>, limits?: array<string, mixed>, texts?: array<string, string>, scope?: string, protection?: array<string, mixed>, small_talk_cache?: bool, quick_routing?: string, images?: array{inspector: string, model: string, max_per_message: int}|null}> $config
+     * @param array<string, mixed>                                                                                                                                                                                                                                                                                                                                                                                                                                                   $limits     лимиты для всех навыков; навык может задать свои поверх
+     * @param array<string, mixed>                                                                                                                                                                                                                                                                                                                                                                                                                                                   $protection защита для всех навыков; навык может задать свою поверх
      */
     public function __construct(array $config, array $limits = [], array $protection = [])
     {
@@ -34,6 +34,7 @@ final class SkillRegistry
                 Protection::fromArray($skill['protection'] ?? [], $protectionDefaults),
                 $skill['small_talk_cache'] ?? false,
                 $skill['quick_routing'] ?? 'off',
+                $skill['images'] ?? null,
             );
         }
     }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace XDep\AiBundle\Turn;
 
 use XDep\AiBundle\Guard\Masker;
+use XDep\AiBundle\Image\SeenImage;
 
 /**
  * Записи истории диалога в том виде, в котором их читает `TurnRunner::run()`.
@@ -24,13 +25,18 @@ final class History
 
     /**
      * Реплика человека. `$refusal` — код отказа из `TurnResult::refusal()`: такую реплику модель не увидит,
-     * вместо неё придёт короткая отметка, что реплика отклонена.
+     * вместо неё придёт короткая отметка, что реплика отклонена. `$images` — `TurnResult::$images`: вместо фото модель
+     * получит пометки («[Фото 1: …]», «[Фото 2 не подошло.]»).
      *
-     * @return array{role: string, content: string, refusal?: string}
+     * @param list<SeenImage> $images
+     *
+     * @return array{role: string, content: string, refusal?: string, images?: list<array<string, mixed>>}
      */
-    public static function user(string $text, ?string $refusal = null): array
+    public static function user(string $text, ?string $refusal = null, array $images = []): array
     {
-        return ['role' => 'user', 'content' => $text] + (null === $refusal ? [] : ['refusal' => $refusal]);
+        return ['role' => 'user', 'content' => $text]
+            + (null === $refusal ? [] : ['refusal' => $refusal])
+            + ([] === $images ? [] : ['images' => array_map(static fn (SeenImage $image): array => $image->toArray(), $images)]);
     }
 
     /**

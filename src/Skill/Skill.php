@@ -33,6 +33,9 @@ final readonly class Skill
         'operator_offer' => 'С этим я помочь не могу. Подключить оператора, чтобы он помог вам?',
         // Что видит человек, когда защита передала чат оператору (действие «Сразу передать оператору»). Не задан в texts — берётся handoff навыка.
         'operator_transfer' => 'Передаю ваш чат оператору. Он ответит здесь же, в чате.',
+        'too_many_images' => 'За один раз можно отправить до {limit} фото. Отправьте, пожалуйста, меньше.',
+        'images_budget' => 'Столько фото за раз я не успею посмотреть. Отправьте, пожалуйста, меньше.',
+        'image_sensitive' => 'На фото виден документ или банковская карта. Переснимите, пожалуйста, так, чтобы в кадре была только вещь.',
     ];
 
     /** @internal служебный член модуля, проекту не нужен */
@@ -73,6 +76,12 @@ final readonly class Skill
         public Protection $protection = new Protection(),
         public bool $smallTalkCache = false,
         public string $quickRouting = 'off',
+        /**
+         * Фото во входе: ключ осмотра, модель осмотра и сколько фото в одной реплике. null — навык фото не принимает.
+         *
+         * @var array{inspector: string, model: string, max_per_message: int}|null
+         */
+        public ?array $images = null,
     ) {
     }
 

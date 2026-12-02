@@ -7,6 +7,7 @@ namespace XDep\AiBundle\Conversation;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Uid\Uuid;
+use XDep\AiBundle\Image\Image;
 use XDep\AiBundle\Skill\SkillRegistry;
 use XDep\AiBundle\Skill\SkillSettingsStore;
 use XDep\AiBundle\Tool\Toolbox;
@@ -52,8 +53,12 @@ final class Conversation
      *
      * Хранилище не отдало историю — человек получает шаблонный ответ навыка, ход не идёт (status failed,
      * reason store_unavailable). Хранилище не приняло запись — ответ всё равно возвращается, Reply::$persisted = false.
+     *
+     * Фото ($images) модуль не хранит: в переписку пишутся только их вердикты (Message::images()). Байты хранит проект.
+     *
+     * @param list<Image> $images
      */
-    public function reply(string $conversationId, string $skillKey, string $userText, ?Subject $subject = null, ?TurnListener $listener = null, ?string $requestedTool = null): Reply
+    public function reply(string $conversationId, string $skillKey, string $userText, ?Subject $subject = null, ?TurnListener $listener = null, ?string $requestedTool = null, array $images = []): Reply
     {
         try {
             $messages = $this->store->load($conversationId, $this->loadLimit($skillKey));
@@ -68,11 +73,11 @@ final class Conversation
             static fn (Message $m): array => $m->toHistory(),
             array_filter($messages, static fn (Message $m): bool => $m->inHistory()),
         ));
-        $result = $this->runner->run($skillKey, $history, $userText, $subject, $listener, $requestedTool, static fn (): array => self::widgets($messages));
+        $result = $this->runner->run($skillKey, $history, $userText, $subject, $listener, $requestedTool, static fn (): array => self::widgets($messages), $images);
 
         $now = $this->clock->now();
         $remembered = !\in_array($result->status, self::FORGOTTEN, true);
-        $written = [Message::user($userText, $now, $result->refusal(), $remembered, $result->turnId)];
+        $written = [Message::user($userText, $now, $result->refusal(), $remembered, $result->turnId, $result->images)];
         if (TurnResult::WAITING !== $result->status) {
             $widgets = null === $this->toolbox ? [] : $this->toolbox->selectionMetadata(...$result->shown);
             $written[] = Message::assistant($result, $now, $widgets, $remembered);

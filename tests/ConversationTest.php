@@ -5,15 +5,20 @@ declare(strict_types=1);
 namespace XDep\AiBundle\Tests;
 
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\DependencyInjection\ServiceLocator;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
 use XDep\AiBundle\Conversation\Conversation;
 use XDep\AiBundle\Conversation\ConversationStore;
 use XDep\AiBundle\Conversation\InMemoryConversationStore;
 use XDep\AiBundle\Conversation\Message;
+use XDep\AiBundle\Image\Image;
+use XDep\AiBundle\Image\Inspection;
+use XDep\AiBundle\Image\SeenImage;
 use XDep\AiBundle\State\AiSwitch;
 use XDep\AiBundle\Tests\Support\GatewayFactory;
 use XDep\AiBundle\Tests\Support\MemoryLogger;
+use XDep\AiBundle\Tests\Support\PhotoInspector;
 use XDep\AiBundle\Tests\Support\Sse;
 use XDep\AiBundle\Turn\Subject;
 use XDep\AiBundle\Turn\TurnResult;
@@ -164,6 +169,50 @@ final class ConversationTest extends TestCase
 
         $this->expectException(\InvalidArgumentException::class);
         Message::fromArray(['v' => Message::FORMAT + 1] + $message->toArray());
+    }
+
+    public function testPhotoRefusalIsStoredWithTextAndVerdicts(): void
+    {
+        $store = new InMemoryConversationStore();
+        $http = new MockHttpClient(static function (string $method, string $url, array $options): MockResponse {
+            self::assertArrayHasKey('response_format', json_decode((string) $options['body'], true), 'До чат-модели ход не дошёл');
+
+            return new MockResponse(Sse::of('{"images":[{"kind":"nothing","quality":"good","items":0,"xdep_sensitive":false}]}'), ['response_headers' => ['content-type' => 'text/event-stream']]);
+        });
+        $gateway = $this->f->gateway($http);
+        $inspector = new PhotoInspector();
+        $runner = new TurnRunner($this->f->skills, $this->f->settings, $gateway, journal: $this->f->journal, clock: $this->f->clock,
+            inspection: new Inspection($gateway, new ServiceLocator(['item' => static fn (): PhotoInspector => $inspector]), ['item' => PhotoInspector::attribute()]));
+        $conversation = new Conversation($runner, $store, $this->f->skills, $this->f->settings, $this->f->clock);
+
+        $reply = $conversation->reply('d-photo', 'photos', 'Вот', images: [new Image('p1', 'image/jpeg', "\xFF\xD8\xFFbytes")]);
+
+        self::assertSame([TurnResult::REFUSED, 'image_rejected'], [$reply->result->status, $reply->result->reason]);
+        $stored = $store->load('d-photo');
+        self::assertCount(2, $stored, 'Реплика и текст отказа записаны');
+        self::assertSame('Вот', $stored[0]->text);
+        self::assertTrue($stored[0]->inHistory(), 'Отказ по фото модель увидит в следующих ходах');
+        self::assertSame([['id' => 'p1', 'verdict' => 'rejected', 'observation' => ['kind' => 'nothing', 'quality' => 'good', 'items' => 0]]], $stored[0]->meta['images']);
+        self::assertSame('На фото не видно предмета. Сфотографируйте его целиком.', $stored[1]->text);
+        self::assertSame(['p1'], array_map(static fn (SeenImage $i): string => $i->id, $stored[0]->images()));
+        self::assertSame($stored[0]->meta['images'], $stored[0]->toHistory()['images']);
+    }
+
+    public function testMessageWithoutOrWithDamagedPhotoRecordsIsRead(): void
+    {
+        $at = new \DateTimeImmutable('2026-12-01 10:00:00');
+        $plain = Message::user('Привет', $at);
+        self::assertArrayNotHasKey('images', $plain->meta);
+        self::assertSame([], $plain->images());
+        self::assertSame(['role' => 'user', 'content' => 'Привет'], $plain->toHistory());
+
+        $damaged = Message::fromArray(['id' => 'm-1', 'role' => 'user', 'text' => 'Вот', 'created_at' => $at->format(\DATE_ATOM), 'meta' => ['images' => [
+            ['id' => 'p1', 'verdict' => 'accepted', 'note' => 'предмет'],
+            ['id' => 'p2', 'verdict' => 'lost'],
+            'мусор',
+            ['id' => 'p3', 'verdict' => 'accepted'],
+        ]]]);
+        self::assertSame(['p1'], array_map(static fn (SeenImage $i): string => $i->id, $damaged->images()), 'Повреждённые записи пропущены');
     }
 
     private function conversation(ConversationStore $store): Conversation

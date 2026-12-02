@@ -18,7 +18,11 @@ XDep\AiBundle\Guard\BudgetAlert
 XDep\AiBundle\Guard\Limits
 XDep\AiBundle\Guard\Masker
 XDep\AiBundle\Guard\Violations
+XDep\AiBundle\Image\AsImageInspector
 XDep\AiBundle\Image\Image
+XDep\AiBundle\Image\ImageInspector
+XDep\AiBundle\Image\ImageVerdict
+XDep\AiBundle\Image\SeenImage
 XDep\AiBundle\Journal\CallJournal
 XDep\AiBundle\Skill\EffectiveSettings
 XDep\AiBundle\Skill\Skill

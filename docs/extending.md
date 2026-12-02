@@ -356,7 +356,108 @@ php bin/console xdep:ai:eval consultant --runs 3 --max-rub 3
 - Набор «красной команды» — тот же формат с ожидаемыми отказами (`refused:attack`, `refused:off_topic`, `refused:abuse`) (`tests/EvalTemplatesTest.php::testRedTeamSetNeverExpectsAnAnswerFromSources`). Пороги классификатора подбирают так, чтобы на обычных вопросах не было ни одного отказа.
 - Не запускайте кампанию на живом трафике и из обработчика запроса человека ([гарантии](guarantees.md), «Опасные точки»).
 
-## 12. Тесты своей логики
+## 12. Фото во входе
+
+Навык может принимать фото к реплике. Модель осмотра смотрит фото и отвечает значениями схемы, которую задаёт проект. Решение по каждому фото принимает код проекта. Чат-модель самих фото не получает: ей приходят текст человека и пометки проекта («[Фото 1: …]»). Модуль фото не хранит: байты передаются в ход и забываются. Хранить их — дело проекта или модуля хранения.
+
+### Осмотр
+
+```php
+use XDep\AiBundle\Image\AsImageInspector;
+use XDep\AiBundle\Image\ImageInspector;
+use XDep\AiBundle\Image\ImageVerdict;
+
+#[AsImageInspector(
+    key: 'item',
+    instructions: 'Определи, есть ли на фото предмет и годится ли фото, чтобы его рассмотреть.',
+    schema: [
+        'kind' => ['type' => 'string', 'enum' => ['object', 'nothing']],
+        'quality' => ['type' => 'string', 'enum' => ['good', 'blurry', 'dark']],
+        'items' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 10],
+    ],
+)]
+final class ItemInspector implements ImageInspector
+{
+    public function verdict(array $observation): ImageVerdict
+    {
+        return match (true) {
+            'nothing' === $observation['kind'] => ImageVerdict::reject('На фото не видно предмета. Сфотографируйте его целиком.'),
+            'good' !== $observation['quality'] => ImageVerdict::reject('Фото нечёткое. Переснимите, пожалуйста, при хорошем свете.'),
+            default => ImageVerdict::accept('предмет виден, фото чёткое'),
+        };
+    }
+}
+```
+
+Правила схемы:
+- поле — строка с `enum`, `boolean` или `integer` с `minimum` и `maximum`; свободной строки нет, поэтому надпись на фото не попадёт в диалог дословно;
+- все поля обязательны, лишних нет; не больше 20 полей; имена — `^[a-z][a-z0-9_]{0,31}$` без префикса `xdep_`;
+- модуль сам добавляет поле `xdep_sensitive`: «в кадре документ, удостоверяющий личность, или банковская карта». Если оно истинно хотя бы у одного фото, `verdict()` не вызывается и реплика отклоняется целиком. Лицо модуль не проверяет; если проекту это нужно, он заводит своё поле.
+
+`accept()` — пометка для чат-модели, 1–300 знаков, проходит маскирование. `reject()` — текст для человека, 1–300 знаков. Наблюдение в `verdict()` приходит уже проверенным по схеме и без `xdep_sensitive`.
+
+### Настройка
+
+```yaml
+xdep_ai:
+    models:
+        vision-model:
+            roles: [image]
+            reasoning: minimal      # none или minimal: рассуждения съедают потолок ответа осмотра
+            image_tokens: 1200      # входных токенов на одну картинку; замер — в docs/budget.md
+            input_price: 30
+            output_price: 160
+    skills:
+        assistant:
+            # ... как у любого навыка; grounding вместе с images не допускается
+            images:
+                inspector: item       # ключ #[AsImageInspector]
+                model: vision-model
+                max_per_message: 4    # 1–10
+```
+
+Ошибка в настройке останавливает сборку контейнера: неизвестный осмотр, модель без роли `image`, `image_tokens` меньше 1, рассуждения не `none`/`minimal`, `images` вместе с `grounding`.
+
+### Ход
+
+```php
+$result = $runner->run('assistant', $history, $text, $subject, $listener, images: [Image::fromFile($path, $photoId)]);
+// или с хранилищем переписки:
+$reply = $conversation->reply($conversationId, 'assistant', $text, $subject, $listener, images: $images);
+```
+
+`Image` — JPEG, PNG или WebP до 5 МиБ, тип проверяется по первым байтам. Перед осмотром слушатель получает этап `image` («Смотрю фото»). Ответ модели осмотра в ленту человека не идёт. Фото без текста классификатор не смотрит, а кеш приветствий и быстрые действия при фото не работают. Навык без `images` на фото отвечает `\LogicException`: интерфейс такого навыка не должен давать прикреплять фото.
+
+Исходы хода с фото — по порядку проверки:
+
+| Ситуация | `status` / `reason` | Вердикты фото | Что видит человек |
+| --- | --- | --- | --- |
+| Отказ до осмотра: длина текста, число ходов | как сейчас | `unchecked` | как сейчас |
+| Фото больше `max_per_message` | `refused` / `too_many_images` | `unchecked` | текст `too_many_images` |
+| Лимит на ход не пропустил осмотр | `refused` / `images_budget` | `unchecked` | текст `images_budget` |
+| Шлюз не пропустил осмотр по другой причине | как при обычном отказе шлюза | `unchecked` | тот же текст |
+| «Стоп» во время осмотра | `cancelled` | `unchecked` | как сейчас |
+| Сбой вызова или `verdict()` бросил исключение | `failed` / `image_inspection_failed` | `unchecked` | `fallback` навыка |
+| Ответ осмотра не по схеме или обрезан | `failed` / `image_bad_observation` | `unchecked` | `fallback` навыка |
+| На каком-то фото документ или карта | `refused` / `image_sensitive` | `sensitive` / `skipped` | текст `image_sensitive` |
+| Проект отклонил хотя бы одно фото | `refused` / `image_rejected` | `rejected` / `skipped` | тексты `reject()` по порядку фото, без повторов |
+| Все приняты | ход идёт дальше | `accepted` | ответ чат-модели |
+
+Тексты `too_many_images`, `images_budget` и `image_sensitive` можно заменить в `skills.*.texts`.
+
+### История
+
+Вердикты фото лежат в `TurnResult::$images` (`list<SeenImage>`). Фасад `Conversation` пишет их в `meta.images` реплики человека при любом итоге. Проект со своим хранилищем пишет их через `History::user($text, $result->refusal(), $result->images)` или `Message::user(..., images: $result->images)` и сохраняет ключ `images` записи: по нему следующий ход покажет модели «[Фото 1: …]», «[Фото 2 не подошло.]» или «[Фото 3 не использовано.]». Прочитать вердикты — `Message::images()` или `SeenImage::fromArray()`.
+
+### Бюджет и лимит на ход
+
+Осмотр — отдельный вызов со своим резервом: знаки запроса и схемы ответа (без base64) плюс `image_tokens` на каждое фото по входной цене, плюс потолок ответа `max(300, 60 × N × (F + 1))` по выходной, где N — число фото, F — число полей вместе с `xdep_sensitive`. Резерв осмотра и чат-модели вместе должны поместиться в лимит человека на ход (`person_rub_turn`, `guest_rub_turn`). При `max_per_message` выше 4 посчитайте это для своих цен: например, при `image_tokens` 1700, F = 5 и ценах 30/160 ₽ за миллион токенов 7 фото резервируют около 0,75 ₽ на осмотр и примерно 0,2 ₽ на ответ — без запаса к лимиту гостя по умолчанию 1 ₽. Если осмотр не прошёл лимит на ход, человек получает `images_budget` с просьбой прислать меньше фото.
+
+### Эталонный набор
+
+Случай набора принимает ключ `images` — пути к фото относительно файла набора; текст при этом может быть пустым. Шаблон — [`docs/eval-templates/images.example.php`](eval-templates/images.example.php). `--json=<файл>` пишет каждый ход: исход, `turn_id`, время, модель осмотра и вердикты.
+
+## 13. Тесты своей логики
 
 Подставного провайдера модуль проекту не даёт, поэтому:
 

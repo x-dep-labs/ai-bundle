@@ -52,6 +52,7 @@ final class GatewayFactory
         // Цены круглые, чтобы резерв в тестах считался в уме: знак запроса — 10, токен ответа — 100 миллионных рубля, картинка — 1000 токенов.
         $this->models = new ModelCatalog(['test-model' => ['title' => 'Тестовая', 'roles' => ['chat'], 'reasoning' => 'none', 'input_price' => 10, 'output_price' => 100, 'image_tokens' => 1000],
             'test-judge' => ['title' => 'Модель решений', 'roles' => ['classifier'], 'reasoning' => null, 'input_price' => 10, 'output_price' => 0],
+            'test-vision' => ['title' => 'Осмотр фото', 'roles' => ['image'], 'reasoning' => 'none', 'input_price' => 10, 'output_price' => 100, 'image_tokens' => 1000],
         ]);
         $this->settings = new SkillSettingsStore($this->db, $this->models, $this->changes, $this->clock);
         $this->budgets = new BudgetStore($this->db, $this->changes, $this->clock);
@@ -82,6 +83,13 @@ final class GatewayFactory
                 'max_tokens' => 300, 'fallback' => 'Сейчас я не могу ответить.',
                 'grounding' => ['knowledge'], 'handoff' => 'Передаю специалисту.',
                 'tools' => ['show_cards', 'show_broken', 'show_news', 'show_missing'],
+            ],
+            // Принимает фото: осмотр «item» из tests/Support/PhotoInspector.php.
+            'photos' => [
+                'title' => 'С фото', 'description' => '', 'prompt' => 'Ты помощник.', 'model' => 'test-model',
+                'max_tokens' => 300, 'fallback' => 'Сейчас я не могу ответить.',
+                'images' => ['inspector' => 'item', 'model' => 'test-vision', 'max_per_message' => 4],
+                'scope' => 'Вопросы о предметах на фото.',
             ],
             // Инструменты без правил ответа по сведениям.
             'free' => [

@@ -75,7 +75,26 @@ final readonly class TurnResult
          * не ищет по реплике, на которую ответили не по сведениям, и замечает, что чат топчется на месте (`protection.repeated_talk`).
          */
         public ?string $answer = null,
+        /**
+         * Что стало с фото реплики, в порядке фото. Пусто — фото не было. Проект пишет это в историю: {@see History::user()}.
+         *
+         * @var list<\XDep\AiBundle\Image\SeenImage>
+         */
+        public array $images = [],
     ) {
+    }
+
+    /**
+     * @param list<\XDep\AiBundle\Image\SeenImage> $images
+     *
+     * @internal служебный член модуля, проекту не нужен
+     */
+    public function withImages(array $images): self
+    {
+        return new self(
+            $this->turnId, $this->skill, $this->status, $this->text, $this->settingsVersion, $this->reason, $this->retryable, $this->response,
+            $this->evidence, $this->sources, $this->firstTextMs, $this->shown, $this->screened, $this->offered, $this->requestedInputs, $this->routing, $this->answer, $images,
+        );
     }
 
     /** @param array{mode: string, used: bool, choice: string|null, confidence: float|null, ready: bool, reason: string} $routing */
@@ -83,7 +102,7 @@ final readonly class TurnResult
     {
         return new self(
             $this->turnId, $this->skill, $this->status, $this->text, $this->settingsVersion, $this->reason, $this->retryable, $this->response,
-            $this->evidence, $this->sources, $this->firstTextMs, $this->shown, $this->screened, $this->offered, $this->requestedInputs, $routing, $this->answer,
+            $this->evidence, $this->sources, $this->firstTextMs, $this->shown, $this->screened, $this->offered, $this->requestedInputs, $routing, $this->answer, $this->images,
         );
     }
 
@@ -98,7 +117,7 @@ final readonly class TurnResult
         return new self(
             $this->turnId, $this->skill, $this->status, $this->text, $this->settingsVersion, $this->reason, $this->retryable, $this->response?->withoutPayload(),
             $this->evidence, $this->sources, $this->firstTextMs, array_map(static fn (Shown $shown): Shown => $shown->withoutData(), $this->shown),
-            $this->screened, $this->offered, routing: $this->routing, answer: $this->answer,
+            $this->screened, $this->offered, routing: $this->routing, answer: $this->answer, images: $this->images,
         );
     }
 
