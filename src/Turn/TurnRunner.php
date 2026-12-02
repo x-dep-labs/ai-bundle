@@ -111,6 +111,35 @@ final class TurnRunner
     }
 
     /**
+     * Осмотр фото без хода диалога: например, чтобы заполнить форму по снимку. Чат-модель не вызывается,
+     * переписки нет, подписчики о нём не узнают. Проверки те же, что у фото в ходе: число фото навыка, лимиты
+     * расхода, документ или карта в кадре, решение {@see \XDep\AiBundle\Image\ImageInspector} проекта.
+     *
+     * Все фото приняты — статус answered с пустым текстом. Иначе — отказ или сбой с текстом для человека, как у хода.
+     * Вердикты и наблюдения по каждому фото — в {@see TurnResult::$images}.
+     *
+     * @param list<Image> $images фото; навык должен принимать фото (настройка images)
+     */
+    public function inspect(string $skillKey, array $images, ?Subject $subject = null, ?TurnListener $listener = null): TurnResult
+    {
+        $subject ??= Subject::guest();
+        $skill = $this->skills->get($skillKey);
+        if (null === $skill->images || null === $this->inspection) {
+            throw new \LogicException(\sprintf('Навык «%s» не принимает фото: задайте ему настройку images.', $skill->key));
+        }
+        if ([] === $images) {
+            throw new \InvalidArgumentException('Для осмотра нужно хотя бы одно фото.');
+        }
+        $settings = $this->settings->current($skill);
+        $turnId = Uuid::v7()->toRfc4122();
+        $seen = SeenImage::unchecked($images);
+        $label = '' === $subject->label ? null : $subject->label;
+        $refused = $this->inspected($skill, $settings, $turnId, $images, $subject, $label, $subject->known() ? Call::PERSON : Call::GUEST, new TimedListener($listener), $seen);
+
+        return ($refused ?? new TurnResult($turnId, $skill->key, TurnResult::ANSWERED, '', $settings->version, 'images_inspected'))->withImages($seen);
+    }
+
+    /**
      * Прогон реплики без человека: для эталонного набора. Идёт тем же путём, что настоящий ход, и стоит тех же денег,
      * но подписчики о нём не узнают, в отчёты он не попадает, а личные лимиты на него не действуют.
      *

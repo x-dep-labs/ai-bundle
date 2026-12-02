@@ -322,6 +322,56 @@ final class ImageTurnTest extends TestCase
         self::assertSame([SeenImage::ACCEPTED], self::verdicts($finished[0]->result));
     }
 
+    public function testInspectionWithoutATurnReturnsObservationsAndCallsNoChatModel(): void
+    {
+        $this->replies[] = self::look([self::obs(items: 1)]);
+        $events = new EventDispatcher();
+        $finished = 0;
+        $events->addListener(TurnFinished::class, static function () use (&$finished): void {
+            ++$finished;
+        });
+        $listener = new RecordingListener();
+
+        $result = $this->runner(events: $events)->inspect('photos', [self::photo('p1')], Subject::guest('g-1'), $listener);
+
+        self::assertSame([TurnResult::ANSWERED, 'images_inspected', ''], [$result->status, $result->reason, $result->text]);
+        self::assertSame([SeenImage::ACCEPTED], self::verdicts($result));
+        self::assertSame(['items' => 1, 'kind' => 'object', 'quality' => 'good'], self::sorted($result->images[0]->observation));
+        self::assertSame([], $this->chats, 'Чат-модель не вызывалась');
+        self::assertSame(0, $finished, 'Это не ход диалога: подписчики о нём не узнают');
+        self::assertSame([['image', 'Смотрю фото']], $listener->stages);
+        self::assertCount(1, $this->f->rows(), 'Расход осмотра записан в журнал');
+        self::assertNoImageBytes($result);
+    }
+
+    public function testInspectionWithoutATurnRefusesLikeATurn(): void
+    {
+        $this->replies[] = self::look([self::obs(kind: 'nothing')]);
+        $rejected = $this->runner()->inspect('photos', [self::photo('p1')]);
+        self::assertSame([TurnResult::REFUSED, 'image_rejected', 'На фото не видно предмета. Сфотографируйте его целиком.'], [$rejected->status, $rejected->reason, $rejected->text]);
+
+        $this->replies[] = self::look([self::obs(sensitive: true)]);
+        $sensitive = $this->runner()->inspect('photos', [self::photo('p1')]);
+        self::assertSame([TurnResult::REFUSED, 'image_sensitive'], [$sensitive->status, $sensitive->reason]);
+        self::assertSame([SeenImage::SENSITIVE], self::verdicts($sensitive));
+
+        $many = $this->runner()->inspect('photos', array_map(self::photo(...), ['p1', 'p2', 'p3', 'p4', 'p5']));
+        self::assertSame([TurnResult::REFUSED, 'too_many_images'], [$many->status, $many->reason]);
+        self::assertSame([SeenImage::UNCHECKED], array_values(array_unique(self::verdicts($many))));
+        self::assertSame([], $this->chats);
+    }
+
+    public function testInspectionWithoutATurnNeedsASkillWithPhotosAndAPhoto(): void
+    {
+        try {
+            $this->runner()->inspect('consultant', [self::photo('p1')]);
+            self::fail('Навык без фото');
+        } catch (\LogicException) {
+        }
+        $this->expectException(\InvalidArgumentException::class);
+        $this->runner()->inspect('photos', []);
+    }
+
     private function runner(?ModelGatewayInterface $gateway = null, bool $withClassifier = false, ?EventDispatcher $events = null): TurnRunner
     {
         $real = $this->f->gateway(new MockHttpClient(function (string $method, string $url, array $options): MockResponse {

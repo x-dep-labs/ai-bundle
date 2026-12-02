@@ -445,6 +445,21 @@ $reply = $conversation->reply($conversationId, 'assistant', $text, $subject, $li
 
 Тексты `too_many_images`, `images_budget` и `image_sensitive` можно заменить в `skills.*.texts`.
 
+### Осмотр без хода: форма по фото
+
+Когда фото нужно не для разговора, а чтобы заполнить форму, чат-модель не нужна:
+
+```php
+$result = $runner->inspect('assistant', [Image::fromFile($path, $photoId)], $subject, $listener);
+if ($result->answered()) {
+    $observation = $result->images[0]->observation; // значения схемы #[AsImageInspector]: ими проект заполняет поля
+} else {
+    $result->text; // что сказать человеку: то же, что в ходе с фото
+}
+```
+
+Проверки и исходы те же, что в таблице выше, только вместо ответа чат-модели — `answered` с пустым текстом и причиной `images_inspected`. Расход осмотра идёт в журнал и лимиты навыка, как в ходе. Переписки нет: подписчики `TurnFinished` о таком осмотре не узнают, историю проект не пишет. Значения схемы — только перечни, числа с границами и да/нет, поэтому текст с фото в форму не попадает.
+
 ### История
 
 Вердикты фото лежат в `TurnResult::$images` (`list<SeenImage>`). Фасад `Conversation` пишет их в `meta.images` реплики человека при любом итоге. Проект со своим хранилищем пишет их через `History::user($text, $result->refusal(), $result->images)` или `Message::user(..., images: $result->images)` и сохраняет ключ `images` записи: по нему следующий ход покажет модели «[Фото 1: …]», «[Фото 2 не подошло.]» или «[Фото 3 не использовано.]». Прочитать вердикты — `Message::images()` или `SeenImage::fromArray()`.

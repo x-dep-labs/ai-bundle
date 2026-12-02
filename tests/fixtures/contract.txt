@@ -295,6 +295,7 @@ final readonly class XDep\AiBundle\Turn\TurnResult
     function withRouting(array $routing): XDep\AiBundle\Turn\TurnResult
 final class XDep\AiBundle\Turn\TurnRunner
     const STAGE_THINKING = "thinking"
+    function inspect(string $skillKey, array $images, ?XDep\AiBundle\Turn\Subject $subject = null, ?XDep\AiBundle\Turn\TurnListener $listener = null): XDep\AiBundle\Turn\TurnResult
     function rehearse(string $skillKey, array $history, string $userText, ?XDep\AiBundle\Turn\Subject $subject = null, array $previousWidgets = [], ?string $routingMode = null, array $images = []): XDep\AiBundle\Turn\TurnResult
     function run(string $skillKey, array $history, string $userText, ?XDep\AiBundle\Turn\Subject $subject = null, ?XDep\AiBundle\Turn\TurnListener $listener = null, ?string $requestedTool = null, Closure|array $previousWidgets = [], array $images = []): XDep\AiBundle\Turn\TurnResult
 abstract class XDep\AiBundle\Test\ConversationStoreContractTestCase extends PHPUnit\Framework\TestCase
