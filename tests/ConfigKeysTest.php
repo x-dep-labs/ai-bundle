@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace XDep\AiBundle\Tests;
 
+use PHPUnit\Framework\Attributes\IgnoreDeprecations;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\Config\Definition\Processor;
@@ -43,8 +44,10 @@ final class ConfigKeysTest extends TestCase
         self::assertSame('xdep_ai', (new XDepAiBundle())->getContainerExtension()->getAlias());
     }
 
+    #[IgnoreDeprecations]
     public function testDoctrineStoreBringsFacadeAndPurgeCommand(): void
     {
+        $this->expectUserDeprecationMessage('Since x-dep/ai-bundle 2.1: Значение xdep_ai.conversation_store: doctrine устарело и уйдёт в 3.0. Храните переписку в x-dep/chat-bundle: он переносит xdep_ai_message при миграции.');
         $container = self::container(['conversation_store' => 'doctrine']);
 
         self::assertTrue($container->has(Conversation::class));

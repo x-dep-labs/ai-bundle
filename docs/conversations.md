@@ -1,6 +1,6 @@
 # Хранение переписки
 
-Документ для разработчиков, которые подключают модуль. Модуль может сам читать и дописывать переписку: ход берёт историю из хранилища, а после ответа записывает в него реплику человека и ответ помощника. Хранилище выбирает проект: таблица модуля, своя таблица, CRM, внешний сервис. Можно не хранить ничего и передавать историю в каждый ход самому.
+Документ для разработчиков, которые подключают модуль. Модуль может сам читать и дописывать переписку: ход берёт историю из хранилища, а после ответа записывает в него реплику человека и ответ помощника. Хранилище выбирает проект: модуль [`x-dep/chat-bundle`](https://github.com/x-dep-labs/chat-bundle) (диалоги, сообщения и фото с владельцем и сроком хранения), своя таблица, CRM, внешний сервис. Можно не хранить ничего и передавать историю в каждый ход самому.
 
 Пути тестов даны от корня репозитория модуля, формат `файл::метод`. Тесты в пакет с Packagist не входят: чтобы их запустить, клонируйте репозиторий с GitHub (раздел «Проверка» в конце).
 
@@ -11,13 +11,13 @@
 | Значение | Что происходит | Чем доказано |
 | --- | --- | --- |
 | `null` (по умолчанию) | Модуль ничего не хранит. Фасада `Conversation` в контейнере нет, историю проект передаёт в `TurnRunner::run()` сам (раздел «Без хранилища») | `tests/ConfigKeysTest.php::testEmptyConfigurationHasNoProviderNoQuickActionsAndNoConversationStore` |
-| `doctrine` | Переписка лежит в таблице модуля `xdep_ai_message` на соединении Doctrine по умолчанию. Появляются фасад `Conversation` и команда `xdep:ai:conversations:purge` | `tests/ConfigKeysTest.php::testDoctrineStoreBringsFacadeAndPurgeCommand` |
-| id сервиса проекта | Фасад работает с вашим сервисом, реализующим `ConversationStore` (например, адаптер CRM). Таблица модуля не используется | `tests/ConfigKeysTest.php::testProjectStoreIsUsedByServiceId` |
+| id сервиса проекта | Фасад работает с вашим сервисом, реализующим `ConversationStore` (например, адаптер CRM). Таблица модуля не используется. Так подключается и `x-dep/chat-bundle`: он сам ставит сюда свой сервис | `tests/ConfigKeysTest.php::testProjectStoreIsUsedByServiceId` |
+| `doctrine` — **устарело с 2.1, уйдёт в 3.0** | Переписка лежит в таблице модуля `xdep_ai_message`. Появляются фасад `Conversation` и команда `xdep:ai:conversations:purge`. Сборка контейнера сообщает об устаревании | `tests/ConfigKeysTest.php::testDoctrineStoreBringsFacadeAndPurgeCommand` |
 
 ```yaml
 # config/packages/xdep_ai.yaml
 xdep_ai:
-    conversation_store: doctrine          # или App\Crm\CrmConversationStore, или null
+    conversation_store: App\Crm\CrmConversationStore   # или null; локальное хранение — x-dep/chat-bundle
 ```
 
 Таблицу `xdep_ai_message` миграция модуля создаёт всегда, в любом режиме: пустая она ничего не стоит.
@@ -123,7 +123,11 @@ $message = Message::fromArray($row);
 
 `v` — версия формата. `fromArray()` принимает запись без `v` и без `meta`, а запись с версией новее, чем знает модуль, отклоняет исключением (`tests/ConversationTest.php::testFormatRoundTripsAndRejectsNewerVersions`). Ключи `meta` читает ядро: не правьте их руками.
 
-## Хранилище `doctrine`
+## Хранилище `doctrine` (устарело)
+
+С версии 2.1 локальное хранение переписки — модуль `x-dep/chat-bundle`: у диалога есть владелец и срок хранения от последней активности, фото хранятся и удаляются вместе с сообщениями. Его миграция переносит `xdep_ai_message` в свои таблицы, а команда `xdep:chat:import-ai-messages` догоняет сообщения, записанные во время выкатки; порядок — в `docs/install.md` chat-bundle. В 3.0 значение `doctrine`, класс `DoctrineConversationStore`, команда `xdep:ai:conversations:purge` и таблица `xdep_ai_message` уйдут.
+
+Ниже — как это хранилище работает до перехода.
 
 `DoctrineConversationStore` пишет в `xdep_ai_message`: номер диалога, роль, текст, `meta` (JSON) и время. Повтор записи с тем же `id` молча пропускается.
 

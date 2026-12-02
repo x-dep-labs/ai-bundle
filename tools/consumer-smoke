@@ -68,7 +68,6 @@ say "Пакеты стоят ($FROM), Flex внёс бандлы в config/bundl
 # Шаг 2: настройки модуля. Ключа провайдера нет: модуль поднимается и честно отказывает в вызове.
 cat > config/packages/xdep_ai.yaml <<'YAML'
 xdep_ai:
-    conversation_store: doctrine
     models:
         demo-model:
             title: Демонстрационная модель
@@ -170,7 +169,7 @@ PHP
     say "xdep:rag:reindex собрал источник проекта"
 fi
 
-# Шаг 5: ход диалога через фасад Conversation с хранилищем doctrine. Ключа нет — ответ шаблонный, а переписка записана.
+# Шаг 5: первый ход через TurnRunner без хранилища переписки. Ключа нет — шлюз отказывает, человек получает fallback.
 mkdir -p src/Command
 cat > src/Command/SmokeTurnCommand.php <<'PHP'
 <?php
@@ -181,33 +180,30 @@ use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
-use XDep\AiBundle\Conversation\Conversation;
-use XDep\AiBundle\Conversation\ConversationStore;
+use XDep\AiBundle\Turn\Subject;
+use XDep\AiBundle\Turn\TurnRunner;
 
 #[AsCommand(name: 'app:smoke-turn')]
 final class SmokeTurnCommand extends Command
 {
-    public function __construct(private readonly Conversation $conversation, private readonly ConversationStore $store)
+    public function __construct(private readonly TurnRunner $runner)
     {
         parent::__construct();
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        $reply = $this->conversation->reply('smoke-1', 'consultant', 'Здравствуйте! Где мой заказ?');
-        $stored = $this->store->load('smoke-1');
-        $output->writeln(sprintf('status=%s persisted=%s stored=%d', $reply->result->status, $reply->persisted ? 'yes' : 'no', \count($stored)));
+        $result = $this->runner->run('consultant', [], 'Здравствуйте! Где мой заказ?', Subject::guest('smoke'));
+        $output->writeln(sprintf('status=%s reason=%s', $result->status, $result->reason ?? '-'));
 
-        return $reply->persisted && 2 === \count($stored) ? Command::SUCCESS : Command::FAILURE;
+        return Command::SUCCESS;
     }
 }
 PHP
 php bin/console cache:clear -q
 php bin/console app:smoke-turn | tee /tmp/turn.txt
-grep -q 'persisted=yes stored=2' /tmp/turn.txt
-say "Conversation записал реплику и ответ в xdep_ai_message"
-php bin/console xdep:ai:conversations:purge --older-than-days=1 | grep -q 'Удалено сообщений: 0.'
-say "xdep:ai:conversations:purge работает"
+grep -q 'status=refused reason=no_key' /tmp/turn.txt
+say "TurnRunner сделал ход и честно отказал без ключа"
 
 # Шаг 6: страницы настроек.
 (php -S 127.0.0.1:8099 -t public >/tmp/server.log 2>&1 &)

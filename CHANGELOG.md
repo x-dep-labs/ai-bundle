@@ -12,6 +12,14 @@
 - `ToolParameters`: границы `minimum` и `maximum` у числовых полей.
 - `xdep:ai:eval`: ключ `images` в наборе, блок «Фото» в выводе, опция `--json`. Шаблон `docs/eval-templates/images.example.php`.
 
+### Устарело
+
+- Значение `xdep_ai.conversation_store: doctrine`, класс `DoctrineConversationStore`, команда `xdep:ai:conversations:purge` и таблица `xdep_ai_message`: локальное хранение переписки переходит в модуль `x-dep/chat-bundle`. Сборка контейнера с `doctrine` сообщает об устаревании; всё перечисленное уйдёт в 3.0.
+
+### Изменено
+
+- `docs/install.md`: первый ход — через `TurnRunner` без хранилища; хранение переписки — `x-dep/chat-bundle` или свой `ConversationStore`.
+
 ## [2.0.0] — 2026-12-01
 
 Первая публичная версия пакета `x-dep/ai-bundle`: ядро ИИ-помощника для Symfony 7.4+/8.1+ на PHP 8.4+.

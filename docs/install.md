@@ -1,6 +1,6 @@
 # Установка
 
-Инструкция для проекта на Symfony. Шаги 1–6 повторяет автоматическая проверка `tools/consumer-smoke` в репозитории модуля: она ставит пакет в чистый `symfony/skeleton` 7.4 и 8.1 на SQLite, применяет миграции, делает ход через `Conversation` без ключа провайдера и открывает страницы настроек. Живой вызов модели в проверке не делается: нужен настоящий ключ.
+Инструкция для проекта на Symfony. Шаги 1–6 повторяет автоматическая проверка `tools/consumer-smoke` в репозитории модуля: она ставит пакет в чистый `symfony/skeleton` 7.4 и 8.1 на SQLite, применяет миграции, делает ход через `TurnRunner` без ключа провайдера и открывает страницы настроек. Живой вызов модели в проверке не делается: нужен настоящий ключ.
 
 База знаний (`x-dep/rag-bundle`) для установки не нужна. Её ставят отдельно по `docs/install.md` самого `rag-bundle`, когда навыку нужен ответ «только по найденному».
 
@@ -55,7 +55,7 @@ xdep_ai:
     api_key: '%env(default::trim:file:XDEP_AI_KEY_FILE)%'
     base_url: 'https://api.aitunnel.ru/v1'      # пример: адрес API вашего провайдера
     # panel_url: 'https://…'                    # ссылка на кабинет провайдера на страницах настроек; не задана — ссылки нет
-    conversation_store: doctrine                # переписку хранит модуль; null — проект хранит сам (docs/conversations.md)
+    # conversation_store: App\Crm\CrmConversationStore   # своё хранилище переписки (docs/conversations.md); локальное — x-dep/chat-bundle
     models:
         deepseek-v4.1-flash:
             title: DeepSeek V4.1 Flash
@@ -156,11 +156,11 @@ security:
 php bin/console doctrine:migrations:migrate --no-interaction
 ```
 
-Создаются восемь таблиц с префиксом `xdep_ai_`: `budget`, `call`, `change`, `day`, `message`, `pardon`, `skill_settings`, `switch`. Таблица `message` нужна только при `conversation_store: doctrine`, но создаётся всегда. Модуль не трогает чужие таблицы, миграция обратима (`tests/ModuleContractTest.php::testP8MigrationsAreReversibleAndOwnOnlyPrefixedTables`, на MySQL — `tests/MySql/MigrationTest.php::testUpDownUpLeavesExactlyTheMigrationSchema`). Сущности модуля совпадают с миграцией (`tests/BundleBootTest.php::testEntityMappingDescribesExactlyWhatMigrationCreates`), поэтому после миграции `doctrine:migrations:diff` не предлагает изменений по таблицам `xdep_ai_*`.
+Создаются восемь таблиц с префиксом `xdep_ai_`: `budget`, `call`, `change`, `day`, `message`, `pardon`, `skill_settings`, `switch`. Таблица `message` нужна только устаревшему `conversation_store: doctrine`, но создаётся всегда. Модуль не трогает чужие таблицы, миграция обратима (`tests/ModuleContractTest.php::testP8MigrationsAreReversibleAndOwnOnlyPrefixedTables`, на MySQL — `tests/MySql/MigrationTest.php::testUpDownUpLeavesExactlyTheMigrationSchema`). Сущности модуля совпадают с миграцией (`tests/BundleBootTest.php::testEntityMappingDescribesExactlyWhatMigrationCreates`), поэтому после миграции `doctrine:migrations:diff` не предлагает изменений по таблицам `xdep_ai_*`.
 
 ## 5. Первый ход
 
-С `conversation_store: doctrine` ход идёт через фасад `Conversation`: он читает историю диалога, делает ход и записывает реплику и ответ. Для первой проверки хватит консольной команды:
+Первую проверку делает консольная команда: ход через `TurnRunner` без хранилища переписки, история пустая.
 
 ```php
 // src/Command/AskCommand.php
@@ -171,13 +171,13 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
-use XDep\AiBundle\Conversation\Conversation;
 use XDep\AiBundle\Turn\Subject;
+use XDep\AiBundle\Turn\TurnRunner;
 
 #[AsCommand(name: 'app:ask', description: 'Один вопрос навыку consultant')]
 final class AskCommand extends Command
 {
-    public function __construct(private readonly Conversation $conversation)
+    public function __construct(private readonly TurnRunner $runner)
     {
         parent::__construct();
     }
@@ -189,9 +189,9 @@ final class AskCommand extends Command
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        $reply = $this->conversation->reply('console-1', 'consultant', (string) $input->getArgument('text'), Subject::guest('console'));
-        $output->writeln($reply->result->text);
-        $output->writeln(sprintf('status=%s reason=%s persisted=%s', $reply->result->status, $reply->result->reason ?? '-', $reply->persisted ? 'yes' : 'no'));
+        $result = $this->runner->run('consultant', [], (string) $input->getArgument('text'), Subject::guest('console'));
+        $output->writeln($result->text);
+        $output->writeln(sprintf('status=%s reason=%s', $result->status, $result->reason ?? '-'));
 
         return Command::SUCCESS;
     }
@@ -202,9 +202,9 @@ final class AskCommand extends Command
 php bin/console app:ask "Здравствуйте! Где мой заказ?"
 ```
 
-С ключом, адресом и бюджетом приходит ответ модели и `status=answered`. Без ключа или адреса — `status=refused reason=no_key`, с ключом, но без бюджета — `reason=budget_not_set`. В обоих случаях человек видит `fallback` навыка, а реплика и ответ записаны в `xdep_ai_message` (`persisted=yes`). Удаление старой переписки проверяет `php bin/console xdep:ai:conversations:purge --older-than-days=1`.
+С ключом, адресом и бюджетом приходит ответ модели и `status=answered`. Без ключа или адреса — `status=refused reason=no_key`, с ключом, но без бюджета — `reason=budget_not_set`. В обоих случаях человек видит `fallback` навыка.
 
-Без хранилища (`conversation_store: null`) фасада в контейнере нет: ход делает `TurnRunner::run()`, а историю передаёт проект ([хранение переписки](conversations.md), раздел «Без хранилища»).
+Чтобы модуль сам читал историю и записывал переписку, нужен фасад `Conversation` и хранилище: модуль [`x-dep/chat-bundle`](https://github.com/x-dep-labs/chat-bundle) (диалоги, сообщения и фото с владельцем и сроком хранения) или свой сервис `ConversationStore` в `conversation_store` ([хранение переписки](conversations.md)).
 
 ### Контроллер чата (шаблон для проекта)
 

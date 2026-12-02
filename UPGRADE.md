@@ -18,6 +18,20 @@
 
 Проектам со своим хранилищем переписки: сохраняйте ключ `images` записи истории (`meta.images` у `Message`) вместе с остальными служебными полями — по нему модель в следующих ходах узнаёт, что было на фото. Публичный `ConversationStoreContractTestCase` не изменился.
 
+### Устарело: `conversation_store: doctrine`
+
+Хранилище переписки в таблице `xdep_ai_message` устарело: сборка контейнера с ним сообщает об устаревании. Локальное хранение — модуль `x-dep/chat-bundle` (владелец диалога, срок хранения от последней активности, фото). Переход:
+
+1. Создайте `config/packages/xdep_chat.yaml` (`retention_days`, `storage_dir`) и поставьте `composer require x-dep/chat-bundle`.
+2. Уберите ключ `conversation_store` из `xdep_ai`: chat-bundle подключает своё хранилище сам.
+3. Выкатите и примените миграции до приёма трафика: миграция chat-bundle перенесёт `xdep_ai_message` в свои таблицы.
+4. Сразу после выкатки запустите `php bin/console xdep:chat:import-ai-messages` — он догонит сообщения, записанные старым кодом во время выкатки.
+5. Замените в расписании `xdep:ai:conversations:purge` на `xdep:chat:purge`.
+
+Подробности — `docs/install.md` chat-bundle, раздел «Переход с хранилища ai-bundle».
+
+В 3.0 уйдут: значение `doctrine`, класс `DoctrineConversationStore`, команда `xdep:ai:conversations:purge` и таблица `xdep_ai_message` (миграция 3.0 её удалит).
+
 ## 2.0.0
 
 Первая публичная версия. Обновлять нечего: таблицы создаёт базовая миграция (`doctrine:migrations:migrate`).

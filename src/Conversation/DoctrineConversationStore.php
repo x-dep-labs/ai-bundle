@@ -14,6 +14,8 @@ use Doctrine\DBAL\Types\Types;
  *
  * Здесь лежит сырой текст людей: срок хранения и удаление по запросу — обязанность проекта. Для этого есть
  * forget() и purgeOlderThan(), а по расписанию — команда xdep:ai:conversations:purge.
+ *
+ * @deprecated since 2.1, use x-dep/chat-bundle; removed in 3.0
  */
 final class DoctrineConversationStore implements ConversationStore
 {

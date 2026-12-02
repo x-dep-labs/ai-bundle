@@ -16,6 +16,8 @@ use XDep\AiBundle\Conversation\DoctrineConversationStore;
  * Удаляет переписку старше срока хранения из таблицы модуля. Запускается по расписанию; срок задаёт бизнес.
  *
  * @internal служебный член модуля, проекту не нужен
+ *
+ * @deprecated since 2.1, use x-dep/chat-bundle; removed in 3.0
  */
 #[AsCommand(name: 'xdep:ai:conversations:purge', description: 'Удаляет переписку старше срока хранения (conversation_store: doctrine)')]
 final class PurgeConversationsCommand extends Command

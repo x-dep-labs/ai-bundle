@@ -8,7 +8,7 @@ The bundle is the single path from a Symfony application to an LLM provider. It 
 
 - **Gateway.** One service talks to the provider (adapter `AiTunnelGateway` for the AITunnel API: streamed chat completions, decisions for the classifier, key and cost lookups). Only models listed in the configuration are called; upstream providers that store requests are filtered out by default.
 - **Chat turn.** `TurnRunner` streams stages and text to your UI, picks tools, applies the rules below and returns one of seven outcomes (answered, handed off to a human, refused, failed, interrupted, cancelled, waiting).
-- **Conversation storage.** The `Conversation` facade loads the history, runs the turn and appends both messages to a store of your choice: the bundle's own table, your CRM via the `ConversationStore` port, or nothing at all.
+- **Conversation storage.** The `Conversation` facade loads the history, runs the turn and appends both messages to a store of your choice: [`x-dep/chat-bundle`](https://github.com/x-dep-labs/chat-bundle) (conversations, messages and photos with owner and retention), your CRM via the `ConversationStore` port, or nothing at all. The bundle's own table (`conversation_store: doctrine`) is deprecated since 2.1 and goes away in 3.0.
 - **Grounded answers.** A skill with `grounding` answers only from evidence found by grounding providers (for example [`x-dep/rag-bundle`](https://github.com/x-dep-labs/rag-bundle)); an answer that does not cite the evidence never reaches the person and the question goes to a human.
 - **Tools and widgets.** The model only chooses a tool; the person gets a widget built by your service, and the model never sees its data. Personal cards take the owner from the server session only.
 - **Budget and limits.** The budget is closed until set; per-day/week/month limits, per-skill shares, a guests' limit, per-person rate and spend limits, a per-turn cap. Every call reserves its upper cost before it is made.
@@ -36,7 +36,6 @@ Symfony Flex registers the bundle. Minimal configuration:
 xdep_ai:
     api_key: '%env(default::trim:file:XDEP_AI_KEY_FILE)%'   # read from a secret file, never inline
     base_url: 'https://api.aitunnel.ru/v1'                  # example; there is no default
-    conversation_store: doctrine                             # or a service id, or null (default)
     models:
         deepseek-v4.1-flash:
             title: DeepSeek V4.1 Flash
@@ -64,7 +63,7 @@ Grant `ROLE_XDEP_AI_ADMIN` to the people who manage the assistant, then create t
 php bin/console doctrine:migrations:migrate
 ```
 
-A turn with storage:
+A turn with storage (`x-dep/chat-bundle` or your own `conversation_store`):
 
 ```php
 $reply = $conversation->reply($conversationId, 'consultant', $userText, Subject::person($userId, $label), $listener);

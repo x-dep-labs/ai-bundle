@@ -155,7 +155,7 @@ final class XDepAiBundle extends AbstractBundle
                 ->end()
                 ->scalarNode('conversation_store')
                     ->defaultNull()
-                    ->info('Где хранится переписка для фасада Conversation: null — фасада нет, история передаётся в TurnRunner::run(); doctrine — таблица модуля xdep_ai_message; иначе — id сервиса проекта, реализующего ConversationStore (например, CRM).')
+                    ->info('Где хранится переписка для фасада Conversation: null — фасада нет, история передаётся в TurnRunner::run(); id сервиса проекта, реализующего ConversationStore (например, CRM). Локальное хранение — модуль x-dep/chat-bundle. Значение doctrine (таблица xdep_ai_message) устарело с 2.1 и уйдёт в 3.0.')
                 ->end()
                 ->arrayNode('quick_actions')
                     ->info('Готовые действия для быстрого выбора (skills.*.quick_routing): ключ → инструмент, аргументы и признак для модели решений. По умолчанию нет ни одного.')
@@ -441,6 +441,7 @@ final class XDepAiBundle extends AbstractBundle
         $services->set(ReconcileCommand::class)->args([new Reference(CostReconciler::class), new Reference(CallJournal::class), $clock])->tag('console.command');
         if (null !== $config['conversation_store']) {
             if ('doctrine' === $config['conversation_store']) {
+                trigger_deprecation('x-dep/ai-bundle', '2.1', 'Значение xdep_ai.conversation_store: doctrine устарело и уйдёт в 3.0. Храните переписку в x-dep/chat-bundle: он переносит xdep_ai_message при миграции.');
                 $services->set(DoctrineConversationStore::class)->args([$connection]);
                 $services->alias(ConversationStore::class, DoctrineConversationStore::class);
                 $services->set(PurgeConversationsCommand::class)->args([new Reference(DoctrineConversationStore::class), $clock])->tag('console.command');
