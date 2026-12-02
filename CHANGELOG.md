@@ -2,7 +2,7 @@
 
 Формат — [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/), версии — [Semantic Versioning](https://semver.org/lang/ru/). Что входит в публичный контракт и как обновляться — [UPGRADE.md](UPGRADE.md).
 
-## [Не выпущено]
+## [2.1.0] — 2026-12-02
 
 ### Добавлено
 

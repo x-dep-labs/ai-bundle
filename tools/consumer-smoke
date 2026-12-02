@@ -5,9 +5,9 @@
 #
 #     tools/consumer-smoke [версия Symfony, по умолчанию 7.4]
 #
-# Модули: этот (из рабочей копии) и, для rag-bundle, ai-bundle — из соседней рабочей копии (AI_BUNDLE_DIR,
+# Модули: этот (из рабочей копии) и, для rag-bundle и chat-bundle, ai-bundle — из соседней рабочей копии (AI_BUNDLE_DIR,
 # по умолчанию ../ai-bundle) или с Packagist (AI_BUNDLE_FROM=packagist). XDEP_FROM=packagist ставит всё с Packagist
-# в версии XDEP_VERSION — проверка выпущенного релиза. Нужны docker и сеть до repo.packagist.org.
+# в версии XDEP_VERSION (ai-bundle — AI_BUNDLE_VERSION) — проверка выпущенного релиза. Нужны docker и сеть до repo.packagist.org.
 set -euo pipefail
 
 SYMFONY="${1:-7.4}"
@@ -15,7 +15,20 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SELF="$(php_name() { sed -nE 's/^\s*"name": "x-dep\/([a-z-]+)".*/\1/p' "$HERE/composer.json" | head -1; }; php_name)"
 IMAGE="${SMOKE_IMAGE:-composer:2}"
 FROM="${XDEP_FROM:-local}"
-VERSION="${XDEP_VERSION:-2.0.0}"
+case "$SELF" in
+    chat-bundle) VERSION="${XDEP_VERSION:-1.0.0}"; AI_VERSION="${AI_BUNDLE_VERSION:-2.1.0}" ;;
+    *) VERSION="${XDEP_VERSION:-2.0.0}"; AI_VERSION="${AI_BUNDLE_VERSION:-$VERSION}" ;;
+esac
+# chat-bundle нужны gd (JPEG, PNG, WebP) и exif, которых нет в composer:2: образ собирается один раз и остаётся в кеше.
+if [ "$SELF" = chat-bundle ] && [ -z "${SMOKE_IMAGE:-}" ]; then
+    IMAGE=xdep-smoke-gd:2
+    docker image inspect "$IMAGE" >/dev/null 2>&1 || docker build -q -t "$IMAGE" - >/dev/null <<'DOCKER'
+FROM composer:2
+RUN apk add --no-cache libpng-dev libjpeg-turbo-dev libwebp-dev freetype-dev \
+ && docker-php-ext-configure gd --with-jpeg --with-webp \
+ && docker-php-ext-install -j"$(nproc)" gd exif
+DOCKER
+fi
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/xdep-smoke.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/pkg" "$WORK/home"
@@ -30,21 +43,22 @@ pack() {
 modules=("$SELF")
 if [ "$FROM" = local ]; then
     pack "$HERE" "$SELF"
-    if [ "$SELF" = rag-bundle ]; then
-        modules=(ai-bundle rag-bundle)
+    if [ "$SELF" != ai-bundle ]; then
+        modules=(ai-bundle "$SELF")
         if [ "${AI_BUNDLE_FROM:-local}" = local ]; then pack "${AI_BUNDLE_DIR:-$HERE/../ai-bundle}" ai-bundle; fi
     fi
-elif [ "$SELF" = rag-bundle ]; then
-    modules=(ai-bundle rag-bundle)
+elif [ "$SELF" != ai-bundle ]; then
+    modules=(ai-bundle "$SELF")
 fi
 
 echo "Проверка установки: Symfony $SYMFONY, модули ${modules[*]} ($FROM)"
 docker run --rm --user "$(id -u):$(id -g)" -e HOME=/home/check -e COMPOSER_HOME=/home/check/.composer \
     -v "$WORK/home":/home/check -v "$WORK/pkg":/pkg:ro -v "$WORK":/work -w /work \
-    -e SYMFONY="$SYMFONY" -e FROM="$FROM" -e VERSION="$VERSION" -e MODULES="${modules[*]}" \
+    -e SYMFONY="$SYMFONY" -e FROM="$FROM" -e VERSION="$VERSION" -e AI_VERSION="$AI_VERSION" -e MODULES="${modules[*]}" \
     "$IMAGE" bash -euo pipefail -c "$(cat <<'INSIDE'
 say() { echo "   $*"; }
 # Сетевые шаги Composer — до трёх попыток: тайм-аут до repo.packagist.org на раннере не ошибка установки.
+version() { if [ "$1" = ai-bundle ]; then echo "$AI_VERSION"; else echo "$VERSION"; fi; }
 retry() { local n; for n in 1 2; do "$@" && return 0; echo "   попытка $n не удалась, повтор через 10 с" >&2; sleep 10; done; "$@"; }
 retry composer create-project "symfony/skeleton:$SYMFONY.*" app --no-interaction --no-progress --quiet
 cd app
@@ -52,11 +66,19 @@ cd app
 # Шаг установки 1 (docs/install.md): пакеты.
 if [ "$FROM" = local ]; then
     versions=""
-    for dir in /pkg/*; do versions="$versions\"x-dep/$(basename "$dir")\":\"$VERSION\","; done
+    for dir in /pkg/*; do versions="$versions\"x-dep/$(basename "$dir")\":\"$(version "$(basename "$dir")")\","; done
     composer config repositories.xdep "{\"type\":\"path\",\"url\":\"/pkg/*\",\"options\":{\"symlink\":false,\"versions\":{${versions%,}}}}"
 fi
+# chat-bundle: срок хранения и каталог фото обязательны, поэтому настройка пишется до пакета (docs/install.md, шаг 1).
+if echo "$MODULES" | grep -q chat-bundle; then
+    cat > config/packages/xdep_chat.yaml <<'YAML'
+xdep_chat:
+    retention_days: 90
+    storage_dir: '%kernel.project_dir%/var/chat-photos'
+YAML
+fi
 require=""
-for module in $MODULES; do require="$require x-dep/$module:$VERSION"; done
+for module in $MODULES; do require="$require x-dep/$module:$(version "$module")"; done
 retry composer require $require --no-interaction --no-progress --quiet
 for module in $MODULES; do
     test ! -L "vendor/x-dep/$module"
@@ -85,6 +107,40 @@ xdep_ai:
             prompt: Ты — помощник компании. Отвечай коротко и по делу.
             fallback: Сейчас я не могу ответить. Попробуйте, пожалуйста, чуть позже.
 YAML
+if echo "$MODULES" | grep -q chat-bundle; then
+    # chat-bundle хранит переписку сам: ключа conversation_store у ai-bundle нет. Навык принимает фото, осмотр — у проекта.
+    cat >> config/packages/xdep_ai.yaml <<'YAML'
+            images:
+                inspector: item
+                model: vision-model
+                max_per_message: 4
+YAML
+    sed -i 's/^    models:$/    models:\n        vision-model:\n            title: Осмотр фото\n            roles: [image]\n            reasoning: minimal\n            image_tokens: 1200\n            input_price: 30\n            output_price: 160/' config/packages/xdep_ai.yaml
+    grep -q 'vision-model:' config/packages/xdep_ai.yaml
+    mkdir -p src/Chat
+    cat > src/Chat/ItemInspector.php <<'PHP'
+<?php
+
+namespace App\Chat;
+
+use XDep\AiBundle\Image\AsImageInspector;
+use XDep\AiBundle\Image\ImageInspector;
+use XDep\AiBundle\Image\ImageVerdict;
+
+#[AsImageInspector(
+    key: 'item',
+    instructions: 'Определи, есть ли на фото предмет.',
+    schema: ['kind' => ['type' => 'string', 'enum' => ['object', 'nothing']]],
+)]
+final class ItemInspector implements ImageInspector
+{
+    public function verdict(array $observation): ImageVerdict
+    {
+        return 'object' === $observation['kind'] ? ImageVerdict::accept('предмет') : ImageVerdict::reject('На фото не видно предмета.');
+    }
+}
+PHP
+fi
 {
     echo 'xdep_ai_admin:'
     echo "    resource: '@XDepAiBundle/config/routes.php'"
@@ -124,8 +180,45 @@ security:
 YAML
 say "Вход: хэшер auto, пароли не хранятся открытым текстом"
 
+if echo "$MODULES" | grep -q chat-bundle; then
+    # Шаг 5 docs/install.md chat-bundle: файлы проекта берутся прямо из инструкции в пакете, как их скопирует разработчик.
+    retry composer require symfony/rate-limiter --no-interaction --no-progress --quiet
+    php -r '
+        preg_match_all("~```(php|yaml)\n(.*?)\n```~s", file_get_contents($argv[1]), $blocks, PREG_SET_ORDER);
+        $n = 0;
+        foreach ($blocks as [, $lang, $code]) {
+            $path = preg_match("~^<\\?php\n// (src/[\\w/]+\\.php)\n~", $code, $m) || preg_match("~^# (config/[\\w/.]+\\.yaml)\n~", $code, $m) ? $m[1] : null;
+            if (null === $path) { continue; }
+            @mkdir(dirname($path), 0775, true);
+            file_put_contents($path, $code."\n");
+            ++$n;
+        }
+        if ($n < 6) { fwrite(STDERR, "Из docs/install.md взято файлов: $n, ждали 6\n"); exit(1); }
+    ' vendor/x-dep/chat-bundle/docs/install.md
+    sed -i "s/SKILL = 'assistant'/SKILL = 'consultant'/" src/Controller/ChatController.php
+    # Только для проверки: токен CSRF страницы, который в проекте отдаёт шаблон.
+    cat > src/Controller/SmokeTokenController.php <<'PHP'
+<?php
+
+namespace App\Controller;
+
+use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
+
+final class SmokeTokenController extends AbstractController
+{
+    #[Route('/smoke/token')]
+    public function __invoke(): Response
+    {
+        return new Response($this->container->get('security.csrf.token_manager')->getToken('chat')->getValue());
+    }
+}
+PHP
+    say "Файлы контроллеров из docs/install.md положены в проект"
+fi
 php bin/console lint:container -q
-for module in $MODULES; do php bin/console lint:twig "vendor/x-dep/$module/templates" -q; done
+for module in $MODULES; do if [ -d "vendor/x-dep/$module/templates" ]; then php bin/console lint:twig "vendor/x-dep/$module/templates" -q; fi; done
 say "lint:container и lint:twig чистые"
 
 # Шаг 4: таблицы. После миграций модулей схема Doctrine не предлагает изменений.
@@ -169,6 +262,68 @@ PHP
     say "xdep:rag:reindex собрал источник проекта"
 fi
 
+if echo "$MODULES" | grep -q chat-bundle; then
+# Шаг 5 chat-bundle: диалог, фото, ход через Chat. Ключа нет — шлюз отказывает, а переписка и фото записаны.
+mkdir -p src/Command
+cat > src/Command/SmokeChatCommand.php <<'PHP'
+<?php
+
+namespace App\Command;
+
+use Symfony\Component\Console\Attribute\AsCommand;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Output\OutputInterface;
+use XDep\ChatBundle\Chat;
+use XDep\ChatBundle\PhotoRejected;
+use XDep\ChatBundle\PhotoStore;
+
+#[AsCommand(name: 'app:smoke-chat')]
+final class SmokeChatCommand extends Command
+{
+    public function __construct(private readonly Chat $chat, private readonly PhotoStore $photos, private readonly string $projectDir)
+    {
+        parent::__construct();
+    }
+
+    protected function execute(InputInterface $input, OutputInterface $output): int
+    {
+        $image = imagecreatetruecolor(2000, 1000);
+        ob_start();
+        imagewebp($image);
+        $webp = (string) ob_get_clean();
+
+        $id = $this->chat->start('client:1');
+        $photo = $this->photos->accept($id, $webp);
+        try {
+            $this->photos->accept($id, '<?php echo 1;');
+            $rejected = 'none';
+        } catch (PhotoRejected $e) {
+            $rejected = $e->reason;
+        }
+        $reply = $this->chat->reply($id, 'consultant', 'Посмотрите фото', [$photo->id]);
+        $file = $this->projectDir.'/var/chat-photos/'.hash('sha256', $id).'/'.$photo->id.'.jpg';
+        $output->writeln(sprintf('size=%dx%d mode=%o rejected=%s status=%s persisted=%s stored=%d',
+            $photo->width, $photo->height, fileperms($file) & 0o777, $rejected, $reply->result->status,
+            $reply->persisted ? 'yes' : 'no', \count($this->chat->messages($id))));
+        $output->writeln(sprintf('forgotten=%d left=%s', $this->chat->forgetOwner('client:1'), file_exists($file) ? 'yes' : 'no'));
+
+        return Command::SUCCESS;
+    }
+}
+PHP
+cat >> config/services.yaml <<'YAML'
+    App\Command\SmokeChatCommand:
+        arguments: { $projectDir: '%kernel.project_dir%' }
+YAML
+php bin/console cache:clear -q
+php bin/console app:smoke-chat | tee /tmp/chat.txt
+grep -q 'size=1568x784 mode=600 rejected=not_image status=refused persisted=yes stored=2' /tmp/chat.txt
+grep -q 'forgotten=1 left=no' /tmp/chat.txt
+say "Chat: фото приведено к JPEG 0600, ход с фото записан, forgetOwner удалил диалог и файл"
+php bin/console xdep:chat:purge | grep -q 'Удалено диалогов: 0'
+say "xdep:chat:purge работает"
+else
 # Шаг 5: первый ход через TurnRunner без хранилища переписки. Ключа нет — шлюз отказывает, человек получает fallback.
 mkdir -p src/Command
 cat > src/Command/SmokeTurnCommand.php <<'PHP'
@@ -204,6 +359,7 @@ php bin/console cache:clear -q
 php bin/console app:smoke-turn | tee /tmp/turn.txt
 grep -q 'status=refused reason=no_key' /tmp/turn.txt
 say "TurnRunner сделал ход и честно отказал без ключа"
+fi
 
 # Шаг 6: страницы настроек.
 (php -S 127.0.0.1:8099 -t public >/tmp/server.log 2>&1 &)
@@ -219,6 +375,29 @@ if echo "$MODULES" | grep -q rag-bundle; then
     grep -q '>Собран<' /tmp/page.html || { echo 'База знаний: источник не «Собран»:' >&2; sed -e 's/<[^>]*>/ /g' /tmp/page.html | tr -s ' \n' | grep -i -m3 -A2 'Статьи' >&2; exit 1; }
 fi
 say "Страницы настроек: 200 с ролью модуля, 401 без входа, 403 без роли"
+if echo "$MODULES" | grep -q chat-bundle; then
+    # Контроллеры из docs/install.md: загрузка, показ, ход потоком, «Стоп», вход гостя.
+    base=http://127.0.0.1:8099
+    jar=/tmp/jar
+    php -r '$i = imagecreatetruecolor(800, 400); imagefill($i, 0, 0, imagecolorallocate($i, 200, 170, 60)); imagepng($i, "/tmp/photo.png");'
+    token="$(curl -s -b $jar -c $jar $base/smoke/token)"
+    test -n "$token"
+    s="$(code -b $jar -F photo=@/tmp/photo.png $base/chat/photos)"; [ "$s" = 403 ] || { grep -o "<title>[^<]*" /tmp/page.html >&2; grep -o "exception-message[^<]*<[^<]*" /tmp/page.html | head -3 >&2; exit 1; }
+    status="$(code -b $jar -c $jar -H "X-CSRF-Token: $token" -F photo=@/tmp/photo.png $base/chat/photos)"
+    [ "$status" = 200 ] || { echo "Загрузка фото: $status" >&2; tail -5 /tmp/server.log >&2; head -c 400 /tmp/page.html >&2; exit 1; }
+    photo="$(php -r 'echo json_decode(file_get_contents("/tmp/page.html"), true)["id"];')"
+    curl -s -b $jar -D /tmp/headers -o /dev/null "$base/chat/photos/$photo"
+    grep -qi '^content-type: image/jpeg' /tmp/headers && grep -qi '^x-content-type-options: nosniff' /tmp/headers
+    test "$(code -c /tmp/other "$base/chat/photos/$photo")" = 404
+    curl -s -N -b $jar -H "X-CSRF-Token: $token" -H 'Content-Type: application/json' \
+        -d "{\"text\":\"Посмотрите фото\",\"photos\":[\"$photo\"],\"key\":\"smoke-turn-1\"}" $base/chat/send > /tmp/stream.txt
+    grep -q '^event: done' /tmp/stream.txt || { echo 'Ход потоком без события done:' >&2; head -c 600 /tmp/stream.txt >&2; tail -5 /tmp/server.log >&2; exit 1; }
+    test "$(code -b $jar -H "X-CSRF-Token: $token" -H 'Content-Type: application/json' -d '{"key":"smoke-turn-1"}' $base/chat/stop)" = 204
+    curl -s -o /dev/null -b $jar -c $jar -u "user:$user_pass" $base/smoke/token
+    php bin/console dbal:run-sql "SELECT owner FROM xdep_chat_conversation WHERE owner = 'client:user'" | grep -q 'client:user' \
+        || { echo 'Вход не присвоил диалог гостя' >&2; exit 1; }
+    say "Контроллеры из docs/install.md: загрузка 200 (без CSRF 403), фото чужому 404, ход потоком до done, «Стоп» 204, вход присвоил диалог"
+fi
 INSIDE
 )"
 echo "Проверка установки пройдена: Symfony $SYMFONY, ${modules[*]}."
