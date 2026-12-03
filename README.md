@@ -77,6 +77,7 @@ Step-by-step instructions, including the key file, security and a chat controlle
 
 | Document | Contents |
 | --- | --- |
+| [docs/development.md](docs/development.md) | Bundle and application responsibilities, extension points and compatibility checks |
 | [docs/install.md](docs/install.md) | requirements, installation, configuration, key, budget, admin pages, first turn |
 | [docs/conversations.md](docs/conversations.md) | conversation storage: `Conversation`, `ConversationStore`, CRM adapter, contract test, retention |
 | [docs/extending.md](docs/extending.md) | tools and widgets, personal cards, grounding, quick actions, admin sections, eval sets |
@@ -93,7 +94,7 @@ Tests are not part of the Packagist archive. Clone the repository to run them:
 
 ```bash
 git clone https://github.com/x-dep-labs/ai-bundle.git && cd ai-bundle
-composer install
+make install
 make test          # or vendor/bin/phpunit
 ```
 

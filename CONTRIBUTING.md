@@ -2,6 +2,8 @@
 
 Спасибо, что хотите помочь. Правила и причины, по которым они такие, — в [docs/bundle-development.md](docs/bundle-development.md): принципы модуля, типичные ошибки разработчиков бандлов Symfony и проверка, которая не даёт каждую из них допустить.
 
+Границы модуля, обязанности приложения и практики работы с контрактом описаны в [руководстве разработчика](docs/development.md).
+
 ## Рабочее место
 
 Нужны PHP 8.4+, Composer, `make` и Docker (Docker — только для `make smoke` и `make gitleaks`).
@@ -25,9 +27,9 @@ make qa              # то же, что проверяет CI
 | Правка установки, конфигурации, маршрутов | `make smoke SYMFONY=7.4` и `make smoke SYMFONY=8.1` |
 | Перед выпуском версии | `make release-check` |
 
-Тесты идут без сети и без хоста, на SQLite в памяти. Пропущенный тест, предупреждение и депрекация считаются провалом.
+Обычный набор `make test` работает с локальной SQLite без сети и запущенного приложения. Пропущенный тест, предупреждение и депрекация считаются провалом.
 
-Снимки контракта (`tests/fixtures/public-api.txt`, `contract.txt`, `model-text.txt`) обновляются так: `XDEP_UPDATE_SNAPSHOTS=1 vendor/bin/phpunit --filter 'ModuleContractTest|ModelTextTest'`. Изменился `contract.txt` — допишите CHANGELOG.md и UPGRADE.md. Изменился `model-text.txt` — приложите к PR прогон `xdep:ai:eval` до и после.
+Список публичных типов `tests/fixtures/public-api.txt` ведётся вручную. Для согласованного изменения регенерируйте `contract.txt` и `model-text.txt` командой `XDEP_UPDATE_SNAPSHOTS=1 vendor/bin/phpunit --filter 'ModuleContractTest|ModelTextTest'` и проверьте diff. Изменения `contract.txt` опишите в CHANGELOG.md и UPGRADE.md. Для изменения `model-text.txt` приложите к PR прогон `xdep:ai:eval` до и после.
 
 ## Pull request
 

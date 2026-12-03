@@ -34,12 +34,13 @@ $reply->messages;   // list<Message> — что записано (или что 
 $reply->persisted;  // false — хранилище не приняло запись
 ```
 
-Полная сигнатура: `reply(string $conversationId, string $skillKey, string $userText, ?Subject $subject = null, ?TurnListener $listener = null, ?string $requestedTool = null): Reply`.
+Полная сигнатура `reply(string $conversationId, string $skillKey, string $userText, ?Subject $subject = null, ?TurnListener $listener = null, ?string $requestedTool = null, array $images = []): Reply`.
 
 - `$conversationId` — ваш номер диалога, строка до 191 знака для `doctrine`. Модуль не знает, чей это диалог: связь «человек → его диалоги» хранит проект.
 - `$subject` — кто пишет (`Subject::person()` или `Subject::guest()`), из серверной сессии. Без него ход идёт как гость с пустой меткой, и лимиты человека считать не по чему. Передавайте всегда.
 - `$listener` — слушатель хода, как у `TurnRunner::run()`: этапы, куски текста, виджеты, остановка.
 - `$requestedTool` — имя инструмента, который человек открыл кнопкой (как у `TurnRunner::run()`).
+- `$images` — список `Image` для осмотра в этом ходе.
 
 Состояние виджетов (выбор на карте, выбранный вариант над карточкой) фасад сохраняет в `meta.widgets` ответа помощника и сам передаёт следующему ходу: вызывать `Toolbox::selectionMetadata()` руками не нужно.
 
